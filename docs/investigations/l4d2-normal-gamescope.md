@@ -1,10 +1,12 @@
 # L4D2, Steam Type = Normal, display server = Gamescope: the session ends while Steam starts
 
-Status: **root cause identified from the shipped binaries**. Every on-device symptom in the reports is consistent with it.
-It has not been confirmed with the new reaper-view log on a device yet (section 6).
+Status: **root cause identified** from the shipped binaries and confirmed against the reaper's source (GameNative/gamescope,
+read-only). Every on-device symptom in the reports is consistent with it. It has not been confirmed with the new reaper-view
+log on a device yet (section 7).
 Code read at fork commit `e9a206f1`/`8e6ca205` (base `f8f8182`, upstream 1.4.1).
 Binary analysis of `gamescopereaper` from the payloads on `downloads.gamenative.app` used NDK 27 `llvm-objdump`/`llvm-nm`.
-The binaries are not stripped.
+The binaries are not stripped. Source: GameNative/gamescope branch `gamenative` at `86e97f8` (2026-11-22), where the reaper
+change is the patch `android/patches/gamescope/0028-A28-end-session-with-game-process.patch` ("A28"), applied at build time.
 
 ## 1. Summary
 
@@ -54,14 +56,24 @@ This only makes the reaper re-check sooner.
 `gamescopereaper` and `gamescope` are **prebuilt**, in `gamescope-gamenative-<ver>.tzst` (`display/GamescopePayload.kt`,
 current `20261121.1`). They are not built from source here and there is no submodule. Per commit ce378f01 they come from
 **GameNative/gamescope** (PR #19 at `62bb92c` for 20261030.1; the gn-activate payload references GameNative/gamescope#38).
-That repository is outside this session's access, so the logic below is reconstructed from disassembly. The binary carries
-`../src/Apps/gamescopereaper.cpp` and `Process.cpp` symbols.
+The logic below was first reconstructed from disassembly (the binary carries `../src/Apps/gamescopereaper.cpp` and
+`Process.cpp` symbols) and then checked line by line against the A28 patch, which matches it. `62bb92c` (named in ce378f01's
+message) is the PR's head commit; it is not on the `gamenative` branch, where #19 landed as `5e270d7`.
 
 ## 3. How "No guest process left" is decided (payload 20261121.1)
 
 Reconstructed from `GamescopeReaperProcess` (0xdcec), `IsGuestProcessRunning` (0x1c788), `IsGuestProcess` (0x1c4b8),
 `IsGuestImage` (0x1c5bc), `IsUnderWindowsDirectory` (0x1f628), `ResolveBareImage` (0x1f6b4) and `SessionTreeStamp`
-(0x1c860):
+(0x1c860), and confirmed in the A28 patch (`0028-A28-end-session-with-game-process.patch` at `86e97f8`; line numbers are lines
+of the patch file):
+- `WaitForSessionEnd` (patch lines 105-191): timers `kStillToEnd` 2000 ms, `kCountdownStep` 250 ms, `kStartupStep` 500 ms,
+  `kHeartbeat` 10000 ms (lines 108-111); `No guest process left. Ending session.` (line 166); called in place of upstream's
+  `Process::WaitForAllChildren( nPrimaryChild )` (line 210).
+- `IsUnderWindowsDirectory` (259-267): `strncasecmp` for `windows\` or `windows/` at **any** position (not anchored).
+- `ResolveBareImage` (275-305): `/proc/<pid>/cwd`, exact `stat` first, then a case-insensitive `readdir` scan.
+- `IsSessionInfrastructure` (316-333): the six excluded basenames, `strcasecmp`.
+- `IsGuestImage` (335-354), `IsGuestProcess` (356-380: `argv[0]`, then `argv[1]` of `/proc/<pid>/cmdline`),
+  `IsGuestProcessRunning` (382-400: every numeric `/proc` entry), `SessionTreeStamp` (450 on).
 
 ```
 spawn primary child (the wine command); become PR_SET_CHILD_SUBREAPER; SIGCHLD/SIGUSR1 -> write to a wake pipe
@@ -160,10 +172,13 @@ window and then watches for later windows. Without it, input under `explorer /de
 | 2026-09-12, 2026-10-06 | 1.2.1, 1.3.0 | No Gamescope; every session is X11 | `app/build.gradle.kts` bumps (`e06a8e0d`, `7074d14d`) |
 | 2026-10-22 | 1.4.0 | Gamescope display server added (#2220, `f5e3fcae`) as the **default for new containers** (`DEFAULT_DISPLAY_SERVER = gamescope`). The reaper in payload 20261023.3 is upstream-style: no guest scan, no "No guest process left" | reaper binary 20261023.3; `Container.java` at `f5e3fcae` |
 | 2026-10-23 | #2230 (`f69f1c34`) | The Gamescope default is limited to **Adreno** (`Container.defaultDisplayServer`); other GPUs default to X11. Existing containers keep their value | commit message |
-| between 10-23 and 10-29 | 1.4.0 payload bumps | Guest scan + 2 s grace added (`IsGuestImage`: Windows-dir rule and `.exe` only, **no name exclusions**, `/proc` polled every 250 ms) | reaper 20261029.3 |
-| 2026-10-30 | payload 20261030.1 (#2282, `ce378f01`) | "event-driven session reaper, bare-name launcher handoffs": fixes Control (Epic) closing about 2 s after launch, the same failure class | commit message; reaper 20261030.1 |
+| 2026-10-24 | GameNative/gamescope `da84dc3` | A28 added: guest scan, session ends when no guest image is left (Windows-dir rule and `.exe` only, **no name exclusions**) | source |
+| 2026-10-24 | GameNative/gamescope `defce74` | A broader exclusion list (steam.exe, steamhost32/64, gameoverlayui(64), steamerrorreporter(64), eastub) and an anchored windows test (`C:\windows\`, `drive_c/windows/`), measured on an Odin 3 with YOMI Hustle | commit message |
+| 2026-10-25 | GameNative/gamescope#13 (`41c04b9`) | A28 restored to "no resident-helper exclusion", unanchored windows match; adds the still-tree rule (`SessionTreeStamp`) | commit message |
+| by 10-29 | payload 20261029.3 (earliest checked with the scan) | Guest scan + 2 s grace, **no name exclusions**, `/proc` polled every 250 ms in the grace | reaper 20261029.3 |
+| 2026-10-30 | payload 20261030.1 (#2282, `ce378f01`); GameNative/gamescope#19 (`5e270d7`) | "event-driven session reaper, bare-name launcher handoffs" (A28 bare-name resolution, A49 window nudges): fixes Control (Epic) closing about 2 s after launch, the same failure class | commit messages; reaper 20261030.1 |
 | 10-31 to 11-10 | payloads to 20261110.2 | Still no name exclusions, so `steam.exe` counted and held a Normal-mode session open | reapers 20261103.7, 20261105.4, 20261110.2 |
-| 2026-11-16 | payload 20261116.1 (#2393, `548c647c`), first in **1.4.1-prerelease** (2026-11-18) | **Name exclusions appear**: gn-activate, winhandler, steam, steamwebhelper, steamhost32, eastub. gn-activate is added in the same PR | reaper 20261116.1. Rationale not in this repo's messages (likely GameNative/gamescope#38) |
+| 2026-11-16 | GameNative/gamescope#38 (`f14eb13`); payload 20261116.1 (#2393, `548c647c`, committed 2026-11-16, authored 11-17), first in **1.4.1-prerelease** (2026-11-18) | **Name exclusions appear**: gn-activate, winhandler, steam, steamwebhelper, steamhost32, eastub. gn-activate ships in the payload from the same PR | reaper 20261116.1; #38's message (below) |
 | 2026-11-20 | `387889a0` (#2479) | gn-activate starts only after the guest's wineserver is up, re-armed per guest start | commit |
 | 2026-11-22 | payload 20261121.1 (#2484, `0a2a0ca6`), 1.4.1 (2026-11-25) | Same reaper rule as 20261116.1 | reaper 20261121.1 |
 
@@ -172,6 +187,13 @@ Display-server default: **Gamescope on Adreno** at API 29 or newer. `ContainerUt
 global Display Server preference use it; the static `X11` initializer only applies until then. Known/best configs can also
 set `displayServer` (`ContainerUtils.kt:716`, `SuggestionConfigKeys.kt:42`). So on the S25+ (Adreno 830) any container created
 since 1.4.0 runs on Gamescope unless someone changed it.
+
+Why the exclusions exist, from #38's commit message ("android: A28 — session infrastructure is not a guest"): the launch
+line is `winhandler.exe "steam.exe"`, so Steam and its helpers passed the guest rule and outlived the title; "No guest image
+left" then only became true when Steam quit, not when the game did. The message calls the list "a judgement, not a
+derivation", names "a launcher that is also the game's UI" as a case it gets wrong, and says it "means the session now ends
+when the game exits with Steam still running -- which is the behaviour the launcher flow was asking for". It does not
+mention Steam's GPU probes. (Inference: the list was tuned on Headless, whose steamhost runs no probes.)
 
 So "Normal mode worked in an earlier version" fits two windows: any version before 1.4.0 (X11 only), and 1.4.0 builds with
 payloads up to 20261110.2, where `steam.exe` counted as a guest. A container made before 1.4.0 stayed on X11 after the update,
@@ -190,14 +212,14 @@ was still X11.)
 2. **(b) A time limit for the first guest: refuted.** Before the first guest the reaper re-checks every 500 ms forever. The
    only timer is the 2 s grace, which runs after a guest has been seen.
 3. **(c) gn-activate: refuted** (section 5).
-4. **(d) A recent reaper change: confirmed as the trigger.** The name exclusions in payload 20261116.1 turned Normal-mode Steam
-   from a guest into a non-guest. The guest scan itself dates from about 10-29.
+4. **(d) A recent reaper change: confirmed as the trigger.** The name exclusions (GameNative/gamescope#38, payload 20261116.1)
+   turned Normal-mode Steam from a guest into a non-guest. The guest scan itself dates from 2026-10-24 (`da84dc3`).
 
 Unknowns and the log line that settles each (all from the logging PRs):
 
 | Unknown | Settled by |
 |---|---|
-| The probes are what armed the reaper | `processes.log`: `guest+` for `vulkandriverquery.exe` and `reaper-view: armed by …` |
+| The probes are what armed the reaper | `processes.log`: `start … guest=yes` for the `*driverquery*.exe` probes and `reaper-view: armed by …` |
 | The last counted process before the end | `reaper-view: no guest running (last: vulkandriverquery.exe pid …)`, then `reaper-view: grace expired` about 2 s before gamescope's `No guest process left` in `gamescope.log` |
 | The exact `cmdline` layout of Wine processes on this build (`argv[0]`/`argv[1]`) | the `argv0=`/`argv1=` fields of each `start` line in `processes.log` |
 | How the session ended | `launch_info.json` `exit_initiator=gamescope_reaper`, and the new `Guest program terminated with status: 0` line |
@@ -205,15 +227,65 @@ Unknowns and the log line that settles each (all from the logging PRs):
 
 ## 8. What a real fix needs
 
-It has to be made in the reaper, in **GameNative/gamescope**, then the payload rebuilt, `GamescopePayload.VERSION` bumped and
-the archive uploaded. Options, smallest first:
-- Exclude Steam's helper probes from the guest set: `gldriverquery.exe`, `gldriverquery64.exe`, `vulkandriverquery.exe`,
-  `vulkandriverquery64.exe`, and probably `steamerrorreporter*.exe` and `steamservice.exe`. Then a Normal-mode session arms
-  only on the game. On game exit the session ends 2 s later, as Headless does.
-- Or do not arm on processes under Steam's own `bin\`.
-- Or, while a non-steamhost `steam.exe` is alive and no game has been seen, keep waiting.
+The fix belongs in the reaper, in **GameNative/gamescope** (patch A28), followed by a payload rebuild, a
+`GamescopePayload.VERSION` bump and the archive upload. Nothing was opened upstream from this investigation.
 
-There is no small, safe app-side fix: the app cannot change the prebuilt rule. Keeping a decoy "guest" alive would be
+Requirements: a Normal-mode session must not end while Steam is still starting the game, and it must still end about 2 s
+after the game exits even though `steam.exe` keeps running (the behaviour #38 asked for).
+
+### Proposed: treat the Valve client's own helpers as session infrastructure
+
+Extend `IsSessionInfrastructure` (patch lines 316-333) with the helpers the Valve client starts on its own:
+
+```diff
+         static const char *const ppszShells[] =
+         {
+             "gn-activate.exe",
+             "winhandler.exe",
+             "steam.exe",
+             "steamwebhelper.exe",
+             "steamhost32.exe",
+             "eastub.exe",
++            // The Valve client's own helpers. Steam runs its GPU probes at start-up, before the
++            // game; counting them arms the session on Steam, and it ends 2 s after the last probe.
++            "gldriverquery.exe",
++            "gldriverquery64.exe",
++            "vulkandriverquery.exe",
++            "vulkandriverquery64.exe",
++            "steamerrorreporter.exe",
++            "steamerrorreporter64.exe",
++            "gameoverlayui.exe",
++            "gameoverlayui64.exe",
+         };
+```
+
+What it does, by the loop in section 3:
+- **Start-up (Normal):** `steam.exe`, CEF and now the probes do not count, so nothing arms the reaper. Before the first guest it
+  re-checks every 500 ms with no time limit, so it waits for `left4dead2.exe` however long Steam takes.
+- **Game running:** `left4dead2.exe` counts; heartbeat 10 s plus SIGCHLD/A49 wake-ups, as today.
+- **Game exits, Steam stays:** no guest, tree still for 2 s, `No guest process left`, session ends. Same as Headless today.
+- **Headless, client-off, other stores:** unchanged; none of them run these images as their game.
+- The overlay and error reporter are in defce74's earlier list. Excluding the overlay changes nothing while the game runs,
+  because the game counts. Excluding the error reporter ends a crashed session without waiting for the reporter to exit.
+  (Inference: none of the ten names is a game image.)
+- Same kind of change as #38: a basename list, so "a title whose image is named like a shell" stays the known false case.
+
+The app side must follow in the same change: `GamescopeReaperView.EXCLUDED_IMAGES` (app, `utils/GamescopeReaperView.kt`)
+mirrors the payload's list for `processes.log`. Then set `GamescopeSettings.VALVE_STEAM_CLIENT_USES_X11` to `false` (the
+X11 workaround) and check a Normal + Gamescope run: `reaper-view: armed by left4dead2.exe` and no `grace expired` before it.
+
+### Alternatives considered
+
+- **Count only images under the game's install folder.** The app would pass the folder (for example an env var the reaper
+  reads, `…\steamapps\common\Left 4 Dead 2`), and `IsGuestImage` would require it. Precise for Steam games, but it needs an
+  app change per store, and a title that hands off to an image outside its folder (some EA/Ubisoft/Rockstar launch flows)
+  would end at the handoff. More code and more risk than the list.
+- **Skip everything under Steam's own `bin\`.** Catches the probes and future helpers, but depends on where this client keeps
+  them (unverified here) and on Steam's folder layout.
+- **Keep waiting while a non-steamhost `steam.exe` is alive and no game has been seen.** Fixes start-up, but needs a second
+  state ("Steam client present") and does nothing for a client that idles without ever starting the game.
+
+There is no small, safe app-side fix: the app cannot change the prebuilt rule, and keeping a decoy "guest" alive would be
 speculative. The app-side workaround runs Valve-client sessions (Normal, Light, Ultra Light) on X11:
 `GamescopeSettings.VALVE_STEAM_CLIENT_USES_X11`, branch `claude/normal-steam-gamescope-workaround`. Turn it off once a fixed
 payload ships.
