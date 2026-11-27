@@ -1,0 +1,152 @@
+name: Fork test build
+
+# Builds the modern (Android 10+, arm64) debug APK of this fork and publishes it as a GitHub
+# pre-release, so it can be installed on a phone next to the official app (app.gamenative.fork).
+on:
+  push:
+    branches:
+      - "claude/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Fork-only workflow; never runs in the upstream repository.
+    if: github.repository != 'utkarshdalal/GameNative'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Gradle retries each failed dependency download (for example HTTP 429 from Maven Central) itself first.
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.max.retries=10 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h /
+
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/swapfile.ci
+          sudo chmod 600 /mnt/swapfile.ci
+          sudo mkswap /mnt/swapfile.ci
+          sudo swapon /mnt/swapfile.ci
+          free -m
+
+      - uses: actions/checkout@v4
+
+      - name: Check out leveldb + snappy submodules
+        run: git submodule update --init --recursive iq80-leveldb/upstream snappy-java/upstream
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up Gradle (with dependency and build cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Builds run on feature branches; let them write the cache too, not only the default branch.
+          cache-read-only: false
+
+      - name: Write local.properties (no keys)
+        run: |
+          # No PostHog, SteamGridDB or Play Integrity keys: analytics stay off in fork builds.
+          echo "# fork test build: no API keys" > local.properties
+
+      - name: Version info
+        id: meta
+        run: |
+          sha=$(git rev-parse --short=8 HEAD)
+          {
+            echo "sha=$sha"
+            echo "tag=fork-test-${GITHUB_RUN_NUMBER}-${sha}"
+            echo "apk=GameNative-Fork-${sha}.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build modern debug bundle (retries on download errors)
+        env:
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            ./gradlew --stacktrace :app:bundleModernDebug "-Pgamenative.versionNameSuffix=-fork.${SHA}" 2>&1 | tee gradle.log
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            # Retry only network trouble; a compile error fails at once.
+            if ! grep -qE "Could not (GET|HEAD|resolve|download)|status code 429|Too Many Requests|Read timed out|Connect(ion)? (timed out|reset|refused)|Remote host terminated" gradle.log; then
+              exit "$status"
+            fi
+            echo "::warning::Dependency download failed (attempt $attempt); retrying in $((attempt * 60)) s"
+            sleep $((attempt * 60))
+          done
+          exit 1
+
+      - name: Make the universal APK (signed with app/fork-debug.keystore)
+        env:
+          APK: ${{ steps.meta.outputs.apk }}
+        run: |
+          java -Xmx3g -jar tools/bundletool-all-1.17.2.jar build-apks \
+            --bundle=app/build/outputs/bundle/modernDebug/app-modern-debug.aab \
+            --output=fork.apks --mode=universal \
+            --ks=app/fork-debug.keystore --ks-pass=pass:gamenative-fork \
+            --ks-key-alias=fork --key-pass=pass:gamenative-fork
+          unzip -p fork.apks universal.apk > "$APK"
+          rm fork.apks
+          ls -la "$APK"
+
+      - name: Check the APK signature
+        env:
+          APK: ${{ steps.meta.outputs.apk }}
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$apksigner" ]; then echo "::warning::apksigner not found; signature not checked"; exit 0; fi
+          "$apksigner" verify --print-certs "$APK" | tee signer.txt
+          grep -qi "547d7d9d241baaa62988f74fada319df77d01183f429f36039f9f7eac2a863ea" signer.txt \
+            || { echo "::error::APK is not signed with app/fork-debug.keystore"; exit 1; }
+
+      - name: Upload APK as a workflow artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk }}
+          path: ${{ steps.meta.outputs.apk }}
+          retention-days: 14
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHA: ${{ steps.meta.outputs.sha }}
+          APK: ${{ steps.meta.outputs.apk }}
+        run: |
+          {
+            echo "Fork test build of \`${GITHUB_REF_NAME}\` at ${SHA}: $(git log -1 --format=%s)"
+            echo
+            echo "- Package: app.gamenative.fork (\"GameNative Fork\"), installs next to the official app"
+            echo "- Version name: $(grep -m1 'versionName = ' app/build.gradle.kts | cut -d'"' -f2)-fork.${SHA}"
+            echo "- Signed with the public test key app/fork-debug.keystore; each build updates the previous one in place"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > notes.md
+          gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Fork test build ${SHA} (${GITHUB_REF_NAME})" --notes-file notes.md
+
+      - name: Delete old fork test releases (keep the newest 10)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("fork-test-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done
