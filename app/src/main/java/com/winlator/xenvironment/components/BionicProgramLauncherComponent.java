@@ -559,7 +559,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             FileUtils.chmod(box64File, 0755);
         }
 
-        app.gamenative.utils.LaunchDiagnostics.recordGuestStart(command, workingDir != null ? workingDir : rootDir);
+        app.gamenative.utils.LaunchDiagnostics.recordGuestStart(command, workingDir != null ? workingDir : rootDir, envVars.toStringArray());
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir != null ? workingDir : rootDir, (status) -> {
             app.gamenative.utils.LaunchDiagnostics.recordGuestExit(status);
             synchronized (lock) {

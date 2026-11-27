@@ -1,5 +1,7 @@
 package app.gamenative.utils
 
+import app.gamenative.display.GamescopePayload
+import com.winlator.core.envvars.EnvVarRedaction
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +31,7 @@ object LaunchDiagnostics {
     private val lock = Any()
     private var launchStartedAtMs = 0L
     private val commands = ArrayList<Command>()
+    private var guestEnv: Array<String>? = null
     private var exitStatus: Int? = null
     private var exitedAtMs = 0L
     private val seen = LinkedHashMap<Int, Seen>()
@@ -58,6 +61,7 @@ object LaunchDiagnostics {
         synchronized(lock) {
             launchStartedAtMs = System.currentTimeMillis()
             commands.clear()
+            guestEnv = null
             exitStatus = null
             exitedAtMs = 0L
             seen.clear()
@@ -131,12 +135,17 @@ object LaunchDiagnostics {
     /** The first sign the guest had ended: its process exiting, or exit() being told the game had gone. */
     private fun guestEndedAtMs(): Long = listOf(exitedAtMs, gameGoneAtMs).filter { it > 0 }.minOrNull() ?: 0L
 
-    /** Called by the guest launchers right before they exec [command]; pre-install steps come before the game. */
+    /**
+     * Called by the guest launchers right before they exec [command] with [env]; pre-install steps come before the game.
+     * Only the latest command's environment is kept.
+     */
     @JvmStatic
-    fun recordGuestStart(command: String, workingDir: File?) {
+    @JvmOverloads
+    fun recordGuestStart(command: String, workingDir: File?, env: Array<String>? = null) {
         synchronized(lock) {
             if (commands.size >= MAX_COMMANDS) commands.removeAt(0)
             commands.add(Command(command, workingDir?.path, System.currentTimeMillis()))
+            if (env != null) guestEnv = env.copyOf()
             exitStatus = null
             exitedAtMs = 0L
         }
@@ -156,9 +165,17 @@ object LaunchDiagnostics {
         if (sampler?.isAlive == true) return
         sampler = Thread({
             try {
+                var lastSampleAtMs = 0L
                 while (!Thread.currentThread().isInterrupted) {
-                    sampleOnce()
-                    Thread.sleep(SAMPLE_INTERVAL_MS)
+                    val now = System.currentTimeMillis()
+                    SessionLogs.sampleProcesses(now)
+                    if (now - lastSampleAtMs >= SAMPLE_INTERVAL_MS) {
+                        sampleOnce()
+                        lastSampleAtMs = now
+                    }
+                    val sinceGuestStart = now - synchronized(lock) { commands.lastOrNull()?.startedAtMs ?: 0L }
+                    val fast = sinceGuestStart < SessionLogs.FAST_WINDOW_MS
+                    Thread.sleep(if (fast) SessionLogs.FAST_SAMPLE_INTERVAL_MS else SAMPLE_INTERVAL_MS)
                 }
             } catch (_: InterruptedException) {
             } catch (t: Throwable) {
@@ -226,6 +243,25 @@ object LaunchDiagnostics {
 
     private fun afterLaunch(atMs: Long): Any = if (atMs > 0) atMs - launchStartedAtMs else JSONObject.NULL
 
+    /** The gamescope part of a gamescope-wrapped guest command (everything before its " -- "), or null. */
+    internal fun gamescopeCommand(command: String?): String? =
+        command?.takeIf { it.contains(GAMESCOPE_BINARY) }?.substringBefore(" -- ")
+
+    private const val GAMESCOPE_BINARY = "/gamescope/bin/gamescope "
+
+    /** The guest environment with credential variables masked and every value passed through [redactor]. */
+    private fun envJson(env: Array<String>?, redactor: LogRedactor): Any {
+        if (env == null) return JSONObject.NULL
+        return JSONObject().apply {
+            env.forEach { entry ->
+                val eq = entry.indexOf('=')
+                if (eq <= 0) return@forEach
+                val name = entry.substring(0, eq)
+                put(name, if (EnvVarRedaction.isRedacted(name)) LogRedactor.MASK else redactor.redact(entry.substring(eq + 1)))
+            }
+        }
+    }
+
     /** Everything recorded for the current launch, with command lines passed through [redactor]. */
     fun snapshot(redactor: LogRedactor): JSONObject = synchronized(lock) {
         val status = exitStatus
@@ -244,6 +280,16 @@ object LaunchDiagnostics {
                     }
                 },
             )
+            val gamescope = gamescopeCommand(commands.lastOrNull()?.command)
+            val sessionDisplay = when {
+                commands.isEmpty() -> JSONObject.NULL
+                gamescope != null -> "gamescope"
+                else -> "x11"
+            }
+            put("session_display", sessionDisplay)
+            put("gamescope_command", gamescope?.let(redactor::redact) ?: JSONObject.NULL)
+            put("gamescope_payload", if (gamescope != null) GamescopePayload.VERSION else JSONObject.NULL)
+            put("guest_env", envJson(guestEnv, redactor))
             put("exit_status", status ?: JSONObject.NULL)
             put("exit_signal", signalName(status) ?: JSONObject.NULL)
             put("exited_after_ms", if (exitedAtMs > 0) exitedAtMs - launchStartedAtMs else JSONObject.NULL)
