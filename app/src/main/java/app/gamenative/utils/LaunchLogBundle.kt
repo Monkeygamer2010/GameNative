@@ -101,6 +101,8 @@ object LaunchLogBundle {
             "launch_diagnostics" to linkedMapOf(
                 "exit_status" to (info.opt("exit_status").takeIf { it != JSONObject.NULL } ?: "unknown"),
                 "exit_signal" to (info.opt("exit_signal").takeIf { it != JSONObject.NULL } ?: ""),
+                "exit_initiator" to info.optString("exit_initiator"),
+                "stop_reason" to (info.opt("stop_reason").takeIf { it != JSONObject.NULL } ?: ""),
                 "first_exited_process" to (info.opt("first_exited_process").takeIf { it != JSONObject.NULL } ?: ""),
                 "steam_mode" to steamMode(container),
                 "last_guest_error_lines" to errorLines.takeLast(SAMPLE_LINES),
