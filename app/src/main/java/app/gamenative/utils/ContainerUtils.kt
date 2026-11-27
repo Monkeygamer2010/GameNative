@@ -387,6 +387,7 @@ object ContainerUtils {
             launchBionicSteam = container.isLaunchBionicSteam,
             allowSteamUpdates = container.isAllowSteamUpdates,
             steamType = container.getSteamType(),
+            steamExtraArgs = container.getSteamExtraArgs(),
             cpuList = container.cpuList,
             cpuListWoW64 = container.cpuListWoW64,
             wow64Mode = container.isWoW64Mode,
@@ -821,6 +822,7 @@ object ContainerUtils {
         }
         container.isAllowSteamUpdates = containerData.allowSteamUpdates
         container.setSteamType(containerData.steamType)
+        container.putExtra(Container.EXTRA_STEAM_EXTRA_ARGS, containerData.steamExtraArgs.trim().ifEmpty { null })
         container.cpuList = containerData.cpuList
         container.cpuListWoW64 = containerData.cpuListWoW64
         container.isWoW64Mode = containerData.wow64Mode

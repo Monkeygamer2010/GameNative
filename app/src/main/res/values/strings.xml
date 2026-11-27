@@ -998,6 +998,9 @@
     <string name="allow_steam_updates">Allow Steam updates</string>
     <string name="allow_steam_updates_description">Updates Steam to the latest version. Significantly reduces performance.</string>
     <string name="steam_type">Steam Type</string>
+    <string name="steam_extra_args">Extra Steam launch arguments</string>
+    <string name="steam_extra_args_example">Example: -console</string>
+    <string name="steam_extra_args_description">Passed to the Steam client before -applaunch. Game arguments go in Exec Arguments.</string>
 
     <!-- Container Configuration: Epic -->
     <string name="epic_offline_mode">Epic Offline Mode</string>
