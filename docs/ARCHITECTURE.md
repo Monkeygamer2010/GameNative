@@ -441,9 +441,9 @@ Verbosity controls:
 
 | Feature | Endpoint / SDK | Notes |
 |---|---|---|
-| Analytics | PostHog (`POSTHOG_API_KEY/HOST`), `PluviaApp.kt:155-177` | Empty key = disabled (**unverified** SDK behaviour). "Usage Analytics" toggle (`PrefManager.usageAnalyticsEnabled`) gates optional events. |
+| Analytics | PostHog (`POSTHOG_API_KEY/HOST`), `PluviaApp.kt:155-179` | No key: `optOut = true` (nothing recorded or sent). The SDK itself does not reject a blank key. "Usage Analytics" toggle (`PrefManager.usageAnalyticsEnabled`) gates optional events. |
 | Purchases ("member"/Pro, Gold) | RevenueCat `com.revenuecat.purchases` | Default public key baked in (`app/build.gradle.kts:85`), tied to the official package (**unverified**). |
-| Backend | `https://api.gamenative.app` (`api/GameNativeApi.kt`): best config, compat, device/GPU stats, shader cache, Optimize, account, supporters, code maps, update check | **Debug builds point at `http://10.0.2.2:8787`** unless `adb shell setprop debug.gamenative.api_base https://api.gamenative.app`. POSTs carry a Play Integrity token; some calls add key attestation (`KeyAttestationHelper`) and the signing-certificate hash. `utils/PlayIntegrity.kt` says the API serves official builds only. Do not try to bypass it. |
+| Backend | `https://api.gamenative.app` (`api/GameNativeApi.kt`): best config, compat, device/GPU stats, shader cache, Optimize, account, supporters, code maps, update check | Debug builds use `BuildConfig.DEBUG_API_BASE_URL` (upstream default `http://10.0.2.2:8787`, which a phone cannot reach; the fork's debug build type sets the public API) unless `adb shell setprop debug.gamenative.api_base <url>`. POSTs carry a Play Integrity token; some calls add key attestation (`KeyAttestationHelper`) and the signing-certificate hash. `utils/PlayIntegrity.kt` says the API serves official builds only. Do not try to bypass it. |
 | Support chat, AI help, debug-report upload | `https://relay.gamenative.app` (`api/SupportApi.kt`, `DebugReportApi.kt`) | Discord linking. "Hide AI features" pref hides AI debug offers. |
 | Optimize | `optimize/` (`OptimizeController.beforeLaunch`, `OptimizeApi`) | Server decides the next config change and the app judges the session at exit. Member feature. |
 | FEX code maps | `FexCodeMaps`, upload pref `fex_code_cache_enabled` (default on) | Uploads translated-code maps. |
@@ -465,29 +465,37 @@ Verbosity controls:
 
 ---
 
-## 10. Side-by-side debug build: what would have to change (not implemented)
+## 10. Side-by-side debug build
 
-1. **Application ID**: add `applicationIdSuffix` (for example `.fork`) to `debug`. `release-gold` already does this, which shows the
-   pattern works. The `namespace` stays `app.gamenative`, so `R`/`BuildConfig` and activity class names are unaffected.
-   `IconSwitcher` uses `ComponentName(context, className)` and is fine.
-2. **App label**: `@string/app_name` ("GameNative") is used by the application and both launcher aliases
-   (`MainActivityAliasDefault/Alt`, `AndroidManifest.xml:190-210`). Use a `debug` source-set string or `resValue`.
-3. **FileProvider**: already `${applicationId}.fileprovider`, and callers use `context.packageName` or `BuildConfig.APPLICATION_ID`. No change.
-4. **Hardcoded `/data/data/app.gamenative` paths** (these would point the fork at the official app's private dir):
-   - `libevshim.so` (prebuilt, preloaded into Wine) reads `EVSHIM_BASE_PATH` and falls back to `/data/data/app.gamenative/files`
-     (`cpp/evshim/evshim.c:89-96`). **Nothing sets `EVSHIM_BASE_PATH`**, while `WinHandler` writes `getFilesDir()/gamepad_shm`.
-     Controllers would likely be dead in a renamed build (**unverified**). Setting the env var in the launcher is a small, upstreamable fix.
-   - `BionicProgramLauncherComponent.java:265-268` (`gamepad*.mem`), `Container.java:67-74` (`MEDIACONV_*`, default `E:` drive),
-     `DXVKHelper.java:20` (`DXVK_STATE_CACHE_PATH`), `WineUtils.java:49-61` (E: drive repair), `PerfSampler.kt:1107`.
-   - `libkgslshim.so` contains the string `app.gamenative` (purpose not checked). Server-built archives (imagefs, prefix
-     packs) may embed the path too (**unverified**).
-5. **URL schemes / deep links**: `home://pluvia`, `gamenative://run`, `gamenative://discord-linked`, `nxm://`,
-   `app.gamenative://oauth` (`AndroidManifest.xml:75-141`). Two installs would both claim them (chooser, misrouted OAuth
-   callbacks). A debug build could rename them, but provider-registered redirect URIs cannot change.
-6. **Signing**: `debug` uses the default debug keystore, generated per machine. CI-built debug APKs need one fixed
-   keystore (stored as a secret) so updates install over each other.
-7. **Server-gated features**: debug `BASE_URL` (see section 8) plus Play Integrity/attestation. Expect best config, Optimize,
-   AI help, support, compat data and shader cache to fail or be refused in a fork build. Release manifest URL points at upstream.
-   `UpdateChecker` may offer the official update.
-8. **Storage cost**: a second app ID means a second imagefs, containers and downloads (internal storage), and its own Steam login.
-9. **CI**: a new workflow to build `assembleModernDebug` (or a suffixed release) and attach it to a GitHub release on the fork.
+Done on branch `claude/fork-side-by-side-build`:
+
+1. **Application ID / label / signing**: the `debug` build type has `applicationIdSuffix = ".fork"`, the manifest label
+   placeholder `${appLabel}` = "GameNative Fork" (default `@string/app_name`, so every locale is covered), a
+   `versionNameSuffix` from `-Pgamenative.versionNameSuffix`, and the committed `forkDebug` signing config
+   (`app/fork-debug.keystore`, PKCS12, alias `fork`, cert SHA-256 `547d7d9d...a863ea`). `namespace` stays `app.gamenative`,
+   so `R`/`BuildConfig`, activity class names and `IconSwitcher` (`ComponentName(context, className)`) are unaffected.
+2. **FileProvider**: already `${applicationId}.fileprovider`; callers use `context.packageName`/`BuildConfig.APPLICATION_ID`.
+3. **Controllers**: `BionicProgramLauncherComponent` now sets `EVSHIM_BASE_PATH=<filesDir>` (`libevshim.so` fell back to
+   `/data/data/app.gamenative/files`, where `WinHandler` does not write in a renamed build), and builds the legacy
+   `imagefs/tmp/gamepad*.mem` paths from `ImageFs`. The same bug affects upstream's `release-gold` (`.gold`) build.
+4. **Other Java/Kotlin hardcodes**: `Container.APP_DATA_DIR`/`STORAGE_DRIVE_PATH` (from `BuildConfig.APPLICATION_ID`) for
+   `MEDIACONV_*` and the default `E:` drive; `WineUtils` E: repair; `PerfSampler`; `DXVKHelper` uses `imageFs.cache_path`.
+5. **API**: `GameNativeApi` debug default is `BuildConfig.DEBUG_API_BASE_URL` (upstream: `http://10.0.2.2:8787`; fork
+   debug: `https://api.gamenative.app`). PostHog opts out when no key is set.
+
+Still embedded in prebuilt payloads (not fixable without rebuilding them; **unverified on device**):
+
+- Bundled glibc `box64` (`assets/box86_64/box64-*.tzst`): ELF interpreter `/data/data/app.gamenative/files/imagefs/usr/lib/ld-linux-aarch64.so.1`,
+  so glibc containers probably cannot start. `redirect.tzst`'s glibc `libredirect.so` also contains `app.gamenative`.
+- Gamescope payload (`gamescope-gamenative-20261121.1.tzst`): `Xwayland` has `/data/user/0/app.gamenative/files/gamescope/{bin,share/X11/xkb,tmp/xkb,share/fonts}`
+  compiled in (xkbcomp, keymaps, fonts). `XKB_CONFIG_ROOT` only covers libxkbcommon, so Xwayland's keymap compile likely
+  fails and the Gamescope display server with it.
+- `libredirect-bionic*.so` writes `/data/data/app.gamenative/cache/ffp_stats.%d` (Faster external loading stats only).
+- The bionic imagefs (`imagefs_bionic.txz`, scanned 2026-11-27) contains no package path. `libkgslshim.so` (XR only) matches by substring.
+
+Not changed (by design):
+
+- URL schemes `home://pluvia`, `gamenative://run`, `gamenative://discord-linked`, `nxm://`, `app.gamenative://oauth`
+  (`AndroidManifest.xml`) are claimed by both installs. Provider-registered redirect URIs cannot change.
+- Server-gated features (section 8) and the release manifest URL (upstream `master`). `UpdateChecker` may offer the official update.
+- Storage: a second app ID means a second imagefs, containers, downloads and Steam login.
