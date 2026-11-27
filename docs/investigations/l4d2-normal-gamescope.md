@@ -158,7 +158,8 @@ window and then watches for later windows. Without it, input under `explorer /de
 | When | Version | Change | Evidence |
 |---|---|---|---|
 | 2026-09-12, 2026-10-06 | 1.2.1, 1.3.0 | No Gamescope; every session is X11 | `app/build.gradle.kts` bumps (`e06a8e0d`, `7074d14d`) |
-| 2026-10-22 | 1.4.0 | Gamescope display server added (#2220, `f5e3fcae`). The reaper in payload 20261023.3 is upstream-style: no guest scan, no "No guest process left" | reaper binary 20261023.3 |
+| 2026-10-22 | 1.4.0 | Gamescope display server added (#2220, `f5e3fcae`) as the **default for new containers** (`DEFAULT_DISPLAY_SERVER = gamescope`). The reaper in payload 20261023.3 is upstream-style: no guest scan, no "No guest process left" | reaper binary 20261023.3; `Container.java` at `f5e3fcae` |
+| 2026-10-23 | #2230 (`f69f1c34`) | The Gamescope default is limited to **Adreno** (`Container.defaultDisplayServer`); other GPUs default to X11. Existing containers keep their value | commit message |
 | between 10-23 and 10-29 | 1.4.0 payload bumps | Guest scan + 2 s grace added (`IsGuestImage`: Windows-dir rule and `.exe` only, **no name exclusions**, `/proc` polled every 250 ms) | reaper 20261029.3 |
 | 2026-10-30 | payload 20261030.1 (#2282, `ce378f01`) | "event-driven session reaper, bare-name launcher handoffs": fixes Control (Epic) closing about 2 s after launch, the same failure class | commit message; reaper 20261030.1 |
 | 10-31 to 11-10 | payloads to 20261110.2 | Still no name exclusions, so `steam.exe` counted and held a Normal-mode session open | reapers 20261103.7, 20261105.4, 20261110.2 |
@@ -166,12 +167,16 @@ window and then watches for later windows. Without it, input under `explorer /de
 | 2026-11-20 | `387889a0` (#2479) | gn-activate starts only after the guest's wineserver is up, re-armed per guest start | commit |
 | 2026-11-22 | payload 20261121.1 (#2484, `0a2a0ca6`), 1.4.1 (2026-11-25) | Same reaper rule as 20261116.1 | reaper 20261121.1 |
 
-Display-server default: the in-app default is still X11 (`DefaultVersion.DISPLAY_SERVER`). Known/best configs can set
-`displayServer` (`ContainerUtils.kt:716`, `SuggestionConfigKeys.kt:42`); the server-side config for Adreno 830 choosing
-Gamescope is **unverified from here**.
+Display-server default: **Gamescope on Adreno** at API 29 or newer. `ContainerUtils.setContainerDefaults` puts
+`Container.defaultDisplayServer(isAdreno, sdk)` into `DefaultVersion.DISPLAY_SERVER` at startup. New containers and an unset
+global Display Server preference use it; the static `X11` initializer only applies until then. Known/best configs can also
+set `displayServer` (`ContainerUtils.kt:716`, `SuggestionConfigKeys.kt:42`). So on the S25+ (Adreno 830) any container created
+since 1.4.0 runs on Gamescope unless someone changed it.
 
 So "Normal mode worked in an earlier version" fits two windows: any version before 1.4.0 (X11 only), and 1.4.0 builds with
-payloads up to 20261110.2, where `steam.exe` counted as a guest.
+payloads up to 20261110.2, where `steam.exe` counted as a guest. A container made before 1.4.0 stayed on X11 after the update,
+so it would keep working. (These dates come from upstream history fetched after the first draft, which had said the default
+was still X11.)
 
 ## 7. Hypotheses, ranked
 
@@ -209,4 +214,6 @@ the archive uploaded. Options, smallest first:
 - Or, while a non-steamhost `steam.exe` is alive and no game has been seen, keep waiting.
 
 There is no small, safe app-side fix: the app cannot change the prebuilt rule. Keeping a decoy "guest" alive would be
-speculative. The app-side workaround is to run Normal-mode sessions on X11 (PR "Normal Steam under Gamescope: use X11").
+speculative. The app-side workaround runs Valve-client sessions (Normal, Light, Ultra Light) on X11:
+`GamescopeSettings.VALVE_STEAM_CLIENT_USES_X11`, branch `claude/normal-steam-gamescope-workaround`. Turn it off once a fixed
+payload ships.
