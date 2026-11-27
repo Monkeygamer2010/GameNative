@@ -55,7 +55,7 @@ printf 'sdk.dir=%s\nPOSTHOG_API_KEY=dummy\nPOSTHOG_HOST=https://us.i.posthog.com
   (`-Pgamenative.versionNameSuffix`), signed with the committed public key `app/fork-debug.keystore` (pass `gamenative-fork`).
   It is debuggable, so `adb shell run-as app.gamenative.fork ...` works.
 - CI: `.github/workflows/fork-test-build.yml` runs on every push to `claude/**` and on manual dispatch. It runs
-  `:app:bundleModernDebug`, then bundletool's universal APK, then publishes a GitHub **pre-release** `fork-test-<run>-<sha>` with the APK
+  `:app:bundleModernDebug`, then bundletool's universal APK, then publishes a GitHub **pre-release** `fork-test-<run>.<attempt>-<sha>` with the APK
   (keeps the newest 10). Manual "Run workflow" only shows once the file is on the default branch.
 - Expected to work (unverified on device): bionic containers, Steam login and downloads, local logs. **Likely broken**: glibc
   containers (bundled box64's ELF interpreter is `/data/data/app.gamenative/...`) and the **Gamescope** display server (its

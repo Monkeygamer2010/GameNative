@@ -70,7 +70,8 @@ jobs:
           sha=$(git rev-parse --short=8 HEAD)
           {
             echo "sha=$sha"
-            echo "tag=fork-test-${GITHUB_RUN_NUMBER}-${sha}"
+            # The attempt keeps "Re-run jobs" from colliding with the first run's tag.
+            echo "tag=fork-test-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${sha}"
             echo "apk=GameNative-Fork-${sha}.apk"
           } >> "$GITHUB_OUTPUT"
 
