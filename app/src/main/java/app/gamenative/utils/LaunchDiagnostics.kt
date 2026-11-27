@@ -35,6 +35,7 @@ object LaunchDiagnostics {
     private var lastSampleMs = 0L
     private var stopRequestedAtMs = 0L
     private var stopReason: String? = null
+    private var gameGoneAtMs = 0L
     private var reaperEndedAtMs = 0L
     private var reaperParentKilledAtMs = 0L
     private var gamescopePrimaryExitAtMs = 0L
@@ -62,12 +63,29 @@ object LaunchDiagnostics {
             seen.clear()
             lastSampleMs = 0L
             stopRequestedAtMs = 0L
+            gameGoneAtMs = 0L
             stopReason = null
             reaperEndedAtMs = 0L
             reaperParentKilledAtMs = 0L
             gamescopePrimaryExitAtMs = 0L
         }
     }
+
+    /**
+     * exit() was called with [reason], before it stops the guest. Most reasons are the app's own decision to stop; the
+     * [GUEST_ENDED_REASONS] only report that the game had already gone (the guest process exited, or the exit watch found
+     * nothing but Wine's own processes left), so they count as the guest ending the session.
+     */
+    @JvmStatic
+    fun recordExitRequested(reason: String) {
+        if (reason in GUEST_ENDED_REASONS) {
+            synchronized(lock) { if (gameGoneAtMs == 0L) gameGoneAtMs = System.currentTimeMillis() }
+        } else {
+            recordStopRequested(reason)
+        }
+    }
+
+    private val GUEST_ENDED_REASONS = setOf("guest_terminated", "processes_exited")
 
     /** The app decided to end the session ([reason] is exit()'s reason); recorded before it stops the guest. */
     @JvmStatic
@@ -96,7 +114,9 @@ object LaunchDiagnostics {
 
     /**
      * Who ended the session: the app (it asked to stop before the guest went away), the gamescope reaper (it logged that
-     * no guest was left), or the guest itself. Times are wall-clock ms, 0 when the event did not happen.
+     * no guest was left), or the guest itself. Times are wall-clock ms, 0 when the event did not happen. The reaper also
+     * ends a Gamescope session in the normal way, 2 s after the game quits; `processes.log` (`reaper-view: … last:`)
+     * tells that apart from a session it ended before the game started.
      */
     internal fun initiator(stopRequestedAtMs: Long, guestExitedAtMs: Long, reaperEndedAtMs: Long): String = when {
         stopRequestedAtMs > 0 && (guestExitedAtMs == 0L || stopRequestedAtMs <= guestExitedAtMs) -> INITIATOR_APP
@@ -106,7 +126,10 @@ object LaunchDiagnostics {
     }
 
     /** [initiator] for the current launch. */
-    fun exitInitiator(): String = synchronized(lock) { initiator(stopRequestedAtMs, exitedAtMs, reaperEndedAtMs) }
+    fun exitInitiator(): String = synchronized(lock) { initiator(stopRequestedAtMs, guestEndedAtMs(), reaperEndedAtMs) }
+
+    /** The first sign the guest had ended: its process exiting, or exit() being told the game had gone. */
+    private fun guestEndedAtMs(): Long = listOf(exitedAtMs, gameGoneAtMs).filter { it > 0 }.minOrNull() ?: 0L
 
     /** Called by the guest launchers right before they exec [command]; pre-install steps come before the game. */
     @JvmStatic
@@ -224,7 +247,8 @@ object LaunchDiagnostics {
             put("exit_status", status ?: JSONObject.NULL)
             put("exit_signal", signalName(status) ?: JSONObject.NULL)
             put("exited_after_ms", if (exitedAtMs > 0) exitedAtMs - launchStartedAtMs else JSONObject.NULL)
-            put("exit_initiator", initiator(stopRequestedAtMs, exitedAtMs, reaperEndedAtMs))
+            put("exit_initiator", initiator(stopRequestedAtMs, guestEndedAtMs(), reaperEndedAtMs))
+            put("game_gone_after_ms", afterLaunch(gameGoneAtMs))
             put("stop_reason", stopReason ?: JSONObject.NULL)
             put("stop_requested_after_ms", afterLaunch(stopRequestedAtMs))
             put("reaper_ended_session_after_ms", afterLaunch(reaperEndedAtMs))

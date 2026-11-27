@@ -5688,7 +5688,7 @@ private fun exit(
         return
     }
     // Before the guest is stopped, so the launch record can tell an app-ended session from one the guest ended.
-    if (reason != "guest_terminated") LaunchDiagnostics.recordStopRequested(reason)
+    LaunchDiagnostics.recordExitRequested(reason)
     launchCancelled.set(true)
 
     // Before container_config is read so the id rides into game_sessions and the rating payload.

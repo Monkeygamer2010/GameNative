@@ -30,4 +30,18 @@ class LaunchDiagnosticsInitiatorTest {
     fun nothingRecordedIsUnknown() {
         assertEquals(LaunchDiagnostics.INITIATOR_UNKNOWN, LaunchDiagnostics.initiator(0, 0, 0))
     }
+
+    @Test
+    fun theExitWatchFindingTheGameGoneIsTheGuestNotTheApp() {
+        // the game quit by itself; the exit watch calls exit("processes_exited") and the app then kills Wine (137)
+        LaunchDiagnostics.beginLaunch()
+        LaunchDiagnostics.recordExitRequested("processes_exited")
+        LaunchDiagnostics.recordGuestExit(137)
+        assertEquals(LaunchDiagnostics.INITIATOR_GUEST, LaunchDiagnostics.exitInitiator())
+        // a quit from the menu is still the app's
+        LaunchDiagnostics.beginLaunch()
+        LaunchDiagnostics.recordExitRequested("quick_menu")
+        LaunchDiagnostics.recordGuestExit(137)
+        assertEquals(LaunchDiagnostics.INITIATOR_APP, LaunchDiagnostics.exitInitiator())
+    }
 }
