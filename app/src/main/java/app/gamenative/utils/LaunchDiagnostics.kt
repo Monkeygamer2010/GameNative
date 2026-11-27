@@ -100,7 +100,8 @@ object LaunchDiagnostics {
             for (p in processes) {
                 val entry = seen[p.pid]
                 if (entry == null || entry.name != p.name) {
-                    if (seen.size >= MAX_PROCESSES) continue
+                    // the cap only stops new pids; a pid that now runs another image is replaced in place
+                    if (entry == null && seen.size >= MAX_PROCESSES) continue
                     seen[p.pid] = Seen(p.pid, p.name, now, now, p.memoryUsage)
                 } else {
                     entry.lastSeenMs = now

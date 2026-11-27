@@ -69,7 +69,9 @@ object LaunchLogBundle {
     /**
      * Saves this session's launch record into the container and returns the properties that only the local run file
      * gets (never the analytics event): the launch record and, when the run's crash fingerprint found no known
-     * pattern, one filled from the exit status, the first process that went away and the last error lines.
+     * pattern, a `local_crash_fingerprint` built from the exit status, the first process that went away and the last
+     * error lines. It is a key of its own: `crash_fingerprint` stays as the analytics event has it, because Optimize
+     * reads that one from the run file into the outcome reports it sends.
      */
     fun recordSession(container: Container, appId: String, reason: String, exitProperties: Map<String, Any>): Map<String, Any> = try {
         LaunchDiagnostics.stopProcessSampler()
@@ -105,7 +107,7 @@ object LaunchLogBundle {
                 "last_steam_error_lines" to steamErrors.takeLast(SAMPLE_LINES),
             ),
         )
-        localFingerprint(exitProperties, info, errorLines, steamErrors, tailLines, redactor)?.let { local["crash_fingerprint"] = it }
+        localFingerprint(exitProperties, info, errorLines, steamErrors, tailLines, redactor)?.let { local["local_crash_fingerprint"] = it }
         local
     } catch (t: Throwable) {
         Timber.w(t, "LaunchLogBundle: record session failed")
@@ -190,7 +192,7 @@ object LaunchLogBundle {
             addText(
                 "container_config.json",
                 File(lastLaunch, CONTAINER_CONFIG).takeIf { it.isFile }?.readText()
-                    ?: File(root, ".container").takeIf { it.isFile }?.readText()?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) },
+                    ?: File(root, ".container").takeIf { it.isFile }?.readText()?.let(::prettyJson),
             )
             addText("last_run.json", SessionReport.exportLastRun(context, appId, gameName)?.readText())
 
@@ -264,6 +266,8 @@ object LaunchLogBundle {
         val gz = DebugReportUtils.logFile(report).takeIf { it.isFile } ?: return null
         return GZIPInputStream(gz.inputStream()).bufferedReader().use { it.readText() }.takeLast(TAIL_BYTES_BIG_LOG.toInt())
     }
+
+    private fun prettyJson(text: String): String = runCatching { JSONObject(text).toString(2) }.getOrDefault(text)
 
     /** The last [maxBytes] of [file] as text, starting at a line boundary when it was cut. */
     fun readTail(file: File, maxBytes: Long): String = runCatching {

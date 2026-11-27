@@ -132,8 +132,9 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
   capture, report in `files/debug_reports/<appId>_<ts>/` (log.gz, logcat.gz, header.json with container config), shareable.
 - Logcat tags: `System.out` (guest stdout/stderr), `BionicProgramLauncherComponent`, `XServerScreen`, `preLaunchApp`, `GameFixes`.
 - Never exported: Steam crash dumps (raw memory). adb: `adb exec-out run-as app.gamenative.fork ...` (fork build is debuggable).
-- Launch-record extras (`launch_diagnostics`, a filled `crash_fingerprint`) are added only to the local run file, never to
-  the `game_exited` analytics event. Keep it that way.
+- Launch-record extras (`launch_diagnostics`, `local_crash_fingerprint`) are added only to the local run file, never to
+  the `game_exited` analytics event. `crash_fingerprint` in the run file must stay as analytics has it: Optimize reads it
+  into the outcome reports it sends. Keep it that way.
 
 ## Open investigations (fork owner's device: Galaxy S25+, Adreno)
 

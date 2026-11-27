@@ -15,7 +15,8 @@ class LogRedactor(secrets: Collection<String?> = emptyList()) {
         .filter { it.length >= MIN_SECRET_LENGTH }
         .distinct()
         .sortedByDescending { it.length }
-        .map { Regex(Regex.escape(it), RegexOption.IGNORE_CASE) }
+        // Not inside a longer word: a short account name like "wine" must not blank out "winehandler" on every line.
+        .map { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
 
     fun redact(text: String): String {
         var s = text

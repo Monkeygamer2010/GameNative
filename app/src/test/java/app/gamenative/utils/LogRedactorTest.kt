@@ -73,4 +73,13 @@ class LogRedactorTest {
         assertNull(LaunchDiagnostics.signalName(1))
         assertNull(LaunchDiagnostics.signalName(null))
     }
+
+    @Test
+    fun anAccountNameIsNotMaskedInsideLongerWords() {
+        val short = LogRedactor(listOf("wine"))
+        assertEquals(
+            "<redacted> started winehandler.exe in /home/<redacted>/x",
+            short.redact("wine started winehandler.exe in /home/wine/x"),
+        )
+    }
 }

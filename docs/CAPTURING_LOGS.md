@@ -53,7 +53,7 @@ contains it.
 | `launch_info.json` | The last launch: guest command lines (pre-install steps first, the game last), working dirs, **exit status and signal** of the top Wine process, how long after the start it exited, every Wine process seen (first/last seen, peak memory) and the **first one that went away**, Steam mode, Wine version, display server, last Wine and Steam error lines. |
 | `guest_output_tail.txt` | The last ~256 KB of everything Wine, FEX/Box64, Gamescope and the game wrote to stdout/stderr during the launch. |
 | `container_config.json` | The container settings used for that launch. |
-| `last_run.json` | The run report: exit reason, session length, FPS, memory/thermal data, crash fingerprint (filled from the exit status and error lines when no crash pattern matched), container config, device. |
+| `last_run.json` | The run report: exit reason, session length, FPS, memory/thermal data, crash fingerprint, plus `local_crash_fingerprint` (built from the exit status and error lines when no crash pattern matched; local only), container config, device. |
 | `wine/wine_debug.log.tail.txt` | Last 2 MB of the Wine debug log, if **Enable Wine Debug Logs** was on. The file is shared by all games, so check its time. |
 | `wine/debug_run_log.tail.txt` | The newest **Get AI help** debug-run log for this game, if one exists. |
 | `wine/wrapper_diag.txt` | Output of a **Diagnostic Run**, if one exists. |
@@ -62,7 +62,7 @@ contains it.
 | `steam/**/debug.log.tail.txt` | Chromium `debug.log` files the Steam web helper left in the Steam folder. |
 | `steam/steamhost_status.txt`, `steamhost_ceg_result.txt` | The headless Steam host's last stage (`logon`, `launching`, `failed ...`). |
 | `steam/dumps_list.txt` | Names, sizes and times of Steam crash dumps. The dumps themselves are **not** included: they contain raw memory. |
-| `logcat.txt` | The app's own log (last 4000 lines), including Wine output lines tagged `ProcessOutput`. |
+| `logcat.txt` | The app's own log (last 4000 lines), including Wine output lines tagged `System.out`. |
 
 Masked everywhere: tokens and passwords (key/value pairs, VDF entries, JWTs), the signed-in account name, persona name,
 SteamID and account ID, e-mail addresses and public IP addresses. Masking is pattern-based, so skim a file before

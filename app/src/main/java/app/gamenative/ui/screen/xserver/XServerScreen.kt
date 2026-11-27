@@ -5718,7 +5718,7 @@ private fun exit(
     )
     val optimizeContext = (frameRating?.context ?: PluviaApp.xServerView?.context)?.applicationContext
     val judging = CoroutineScope(Dispatchers.IO).launch {
-        // Local-only additions (launch record, filled crash fingerprint); the analytics event above never carries them.
+        // Local-only additions (launch record, local_crash_fingerprint); the analytics event above never carries them.
         val local = LaunchLogBundle.recordSession(container, appId, reason, exitProperties)
         val run = SessionReport.recordRun(container, exitProperties + local)
         val judged = OptimizeCards.withCard(exitProperties, OptimizeController.afterExit(optimizeContext, appId, container, exitProperties))
