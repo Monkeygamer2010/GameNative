@@ -2,6 +2,7 @@ package app.gamenative.ui.component.dialog
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -128,9 +129,17 @@ fun GraphicsTabContent(
                 stringResource(R.string.display_server_x11),
                 stringResource(R.string.display_server_gamescope),
             )
+            val valveSteamOnX11 = GamescopeSettings.valveSteamClientUsesX11(
+                config.containerVariant, config.displayServer, config.launchRealSteam, config.launchBionicSteam, config.steamType,
+            )
             SettingsListDropdown(
                 colors = settingsTileColors(),
                 title = { Text(text = stringResource(R.string.display_server)) },
+                subtitle = if (valveSteamOnX11) {
+                    { Text(text = stringResource(R.string.display_server_valve_steam_x11), color = MaterialTheme.colorScheme.error) }
+                } else {
+                    null
+                },
                 value = displayServerIds.indexOf(config.displayServer).coerceAtLeast(0),
                 items = displayServerLabels,
                 onItemSelected = { idx ->

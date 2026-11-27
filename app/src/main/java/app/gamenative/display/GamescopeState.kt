@@ -28,6 +28,25 @@ object GamescopeSettings {
 
     const val EXTRA_GUEST_GL = "gamescopeGuestGl"
 
+    /**
+     * Workaround, not a fix. The gamescope payload's session reaper (20261116.1 and later) does not count the Valve Steam
+     * client (`steam.exe`, `steamwebhelper.exe`) as a game, so a Normal, Light or Ultra Light Steam session ends about 2 s
+     * after Steam's GPU probes exit, before Steam starts the game (docs/investigations/l4d2-normal-gamescope.md). While
+     * this is true those sessions run on X11; the container keeps its Gamescope setting. Set it to false once the reaper
+     * keeps such a session alive.
+     */
+    const val VALVE_STEAM_CLIENT_USES_X11 = true
+
+    /** Whether [VALVE_STEAM_CLIENT_USES_X11] applies: a Gamescope container set to start Steam games through the Valve client. */
+    fun valveSteamClientUsesX11(
+        containerVariant: String?,
+        displayServer: String?,
+        launchRealSteam: Boolean,
+        launchBionicSteam: Boolean,
+        steamType: String?,
+    ): Boolean = VALVE_STEAM_CLIENT_USES_X11 && launchRealSteam && !launchBionicSteam &&
+        !Container.STEAM_TYPE_HEADLESS.equals(steamType, ignoreCase = true) && !Container.isX11Display(containerVariant, displayServer)
+
     const val GUEST_GL_ZINK = "zink"
 
     const val GUEST_GL_KOPPER = "kopper"
