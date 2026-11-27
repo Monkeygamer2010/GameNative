@@ -54,6 +54,15 @@ android {
     }
 
     signingConfigs {
+        // Fork test builds (debug): one committed key so successive CI builds install over each other.
+        // The key is public on purpose; it only signs side-by-side test builds, never a release.
+        create("forkDebug") {
+            storeFile = file("fork-debug.keystore")
+            storeType = "pkcs12"
+            storePassword = "gamenative-fork"
+            keyAlias = "fork"
+            keyPassword = "gamenative-fork"
+        }
         create("pluvia") {
             if (keystoreProperties != null) {
                 storeFile = file(keystoreProperties["storeFile"].toString())
@@ -91,6 +100,7 @@ android {
             mapOf(
                 "icon" to iconValue,
                 "roundIcon" to iconRoundValue,
+                "appLabel" to "@string/app_name",
             ),
         )
 
@@ -177,7 +187,11 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Fork: installs next to the official app (app.gamenative.fork, "GameNative Fork").
+            applicationIdSuffix = ".fork"
+            versionNameSuffix = providers.gradleProperty("gamenative.versionNameSuffix").getOrElse("-fork")
+            manifestPlaceholders["appLabel"] = "GameNative Fork"
+            signingConfig = signingConfigs.getByName("forkDebug")
         }
         release {
             isMinifyEnabled = true
