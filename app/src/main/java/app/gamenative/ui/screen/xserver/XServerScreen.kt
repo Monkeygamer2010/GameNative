@@ -161,6 +161,8 @@ import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.DebugReportUtils
 import app.gamenative.utils.GameSessionId
 import app.gamenative.utils.GuestOutputTail
+import app.gamenative.utils.LaunchDiagnostics
+import app.gamenative.utils.LaunchLogBundle
 import app.gamenative.utils.DebugRunParams
 import app.gamenative.utils.DebugRunParamsHolder
 import app.gamenative.utils.ExecutableSelectionUtils
@@ -4611,6 +4613,7 @@ private fun setupXEnvironment(
     }
 
     GuestOutputTail.reset()
+    LaunchDiagnostics.beginLaunch()
     ProcessHelper.addDebugCallback { line ->
         GuestOutputTail.append(line)
         if (captureLogs) {
@@ -5715,9 +5718,11 @@ private fun exit(
     )
     val optimizeContext = (frameRating?.context ?: PluviaApp.xServerView?.context)?.applicationContext
     val judging = CoroutineScope(Dispatchers.IO).launch {
-        val run = SessionReport.recordRun(container, exitProperties)
+        // Local-only additions (launch record, filled crash fingerprint); the analytics event above never carries them.
+        val local = LaunchLogBundle.recordSession(container, appId, reason, exitProperties)
+        val run = SessionReport.recordRun(container, exitProperties + local)
         val judged = OptimizeCards.withCard(exitProperties, OptimizeController.afterExit(optimizeContext, appId, container, exitProperties))
-        if (run != null && judged !== exitProperties) SessionReport.rewriteRun(run, judged)
+        if (run != null && judged !== exitProperties) SessionReport.rewriteRun(run, judged + local)
     }
     (frameRating?.context ?: PluviaApp.xServerView?.context)?.let { ctx -> runCatching { AppExitRecorder.markSessionEnd(ctx) } }
     runCatching { windowActivity.stop() }
