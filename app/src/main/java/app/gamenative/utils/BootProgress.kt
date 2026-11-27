@@ -69,6 +69,7 @@ object BootProgress {
 
     @Volatile private var resources: Resources? = null
     private var phase: Phase = Phase.PREPARING
+
     @StringRes private var phaseLabel: Int = Phase.PREPARING.label
     private var base = 0f
     private var local = 0f
