@@ -4510,6 +4510,19 @@ private fun reportCegProgress(progressFile: File, startedAt: Long, lastText: Str
     return legacy
 }
 
+/** The last boot step: "Launching game...", or "Opening container..." for Open container, which starts no game. */
+private fun enterLaunchPhase(context: Context, bootToContainer: Boolean) {
+    if (bootToContainer) {
+        BootProgress.phase(
+            BootProgress.Phase.LAUNCH,
+            legacy = context.getString(R.string.boot_splash_opening_container),
+            label = R.string.boot_progress_open_container,
+        )
+    } else {
+        BootProgress.phase(BootProgress.Phase.LAUNCH)
+    }
+}
+
 private fun setupXEnvironment(
     context: Context,
     appId: String,
@@ -4782,7 +4795,7 @@ private fun setupXEnvironment(
                 PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(R.string.steam_starting)))
                 SteamHostStatusWatch.start(context, imageFs, onGameLaunchError)
             } else {
-                BootProgress.phase(BootProgress.Phase.LAUNCH)
+                enterLaunchPhase(context, bootToContainer)
             }
         }
 
@@ -4927,7 +4940,7 @@ private fun setupXEnvironment(
                 PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(R.string.steam_starting)))
                 SteamHostStatusWatch.start(context, ImageFs.find(context), onGameLaunchError)
             } else if (nextRemaining.isEmpty()) {
-                BootProgress.phase(BootProgress.Phase.LAUNCH)
+                enterLaunchPhase(context, bootToContainer)
             } else {
                 val step = preInstallCommands.size - nextRemaining.size + 1
                 BootProgress.phase(BootProgress.Phase.PREREQS, "$step/${preInstallCommands.size}")
