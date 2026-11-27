@@ -2,6 +2,8 @@ package app.gamenative
 
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.StrictMode
 import android.util.DisplayMetrics
 import android.view.Display
@@ -317,8 +319,13 @@ class PluviaApp : SplitCompatApplication() {
                 .onFailure { Timber.e(it, "shutdownEnvironment: clearCachedAchievements") }
             runCatching { touchpadView?.releasePointerCapture() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: releasePointerCapture") }
-            runCatching { radialMenuCoordinator?.detach() }
-                .onFailure { Timber.e(it, "shutdownEnvironment: radialMenuCoordinator.detach") }
+            // detach() removes views; a guest exit gets here on the process-wait thread, so it runs on the main thread.
+            radialMenuCoordinator?.let { coordinator ->
+                Handler(Looper.getMainLooper()).post {
+                    runCatching { coordinator.detach() }
+                        .onFailure { Timber.e(it, "shutdownEnvironment: radialMenuCoordinator.detach") }
+                }
+            }
             runCatching { env?.stopEnvironmentComponents() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: stopEnvironmentComponents") }
 
