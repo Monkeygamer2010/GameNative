@@ -379,7 +379,7 @@ Two halves, Android side and Wine side.
 | What | Where | How to get it |
 |---|---|---|
 | App logcat (Timber) | logcat. Debug builds plant `Timber.DebugTree`; release builds plant `ReleaseTree` (INFO+ only, `ReleaseTree.kt`). Android `Log.d` calls from Winlator code are not filtered. | Settings -> Debug -> **Save logcat**: last 1000 lines for the app PID (`CrashHandler.getAppLogs`, `SettingsGroupDebug.kt:114-127`). |
-| Guest stdout/stderr | logcat tag `ProcessOutput` (`ProcessHelper.java:440-460`). Also `wine_logs/wine_debug.log` when **Enable Wine Debug Logs** or **Enable Box86/64 Logs** is on. | Settings -> Debug -> **View game debug log** -> Save. |
+| Guest stdout/stderr | logcat tag `System.out` (`ProcessHelper.java:419-424`: `createDebugThread` prints each line when `PRINT_DEBUG`, only for processes started while a debug callback is registered; the `ProcessOutput` variant at `:441` is never called). Also `wine_logs/wine_debug.log` when **Enable Wine Debug Logs** or **Enable Box86/64 Logs** is on. | Settings -> Debug -> **View game debug log** -> Save. |
 | Crash reports | `crash_logs/pluvia_crash_*.txt` with recent logcat (`CrashHandler.kt`). | Settings -> Debug -> View crash log -> Save. |
 | **Get AI help** debug run | Forces `WINEDEBUG=warn+seh,+loaddll,+process,+timestamp,+pid,+tid`, `DXVK_LOG_LEVEL=info`, `VKD3D_DEBUG=warn`, writes `wine_logs/debug_run_<appId>.log`, captures full `logcat -v threadtime` (after `logcat -c`). On exit packs `debug_reports/<appId>_<ts>/` with `header.json` (device, GPU, app version, full container JSON, perf), `log.gz` (head 1 MB + tail 7 MB), `logcat.gz`, `perf.json`, `cpu_profile.json`, `exit_trace.txt` (`DebugReportUtils.kt`). | Game menu "Get AI help" (`option_ai_debug_run`). The report can be shared through the Android share sheet (FileProvider, `PluviaMain.kt:1795-1822`) or uploaded to support/AI (`SupportViewModel.sendLogs`, relay server). |
 | Bionic Steam host | `cache/sb_host.log` (internal). | **Not exported anywhere.** Needs `adb shell run-as <pkg> cat cache/sb_host.log` on a debuggable build. |
@@ -394,7 +394,7 @@ Verbosity controls:
 - Diagnostics mode adds `WRAPPER_DIAG=1`, `WRAPPER_LOG_LEVEL=info`, `WINEDEBUG=+vulkan`.
 - Box64 logs: `enable_box86_64_logs` (Winlator prefs). The bionic launcher reads it with default `true`
   (`BionicProgramLauncherComponent.java:285`) while the settings UI defaults to `false`.
-- Useful logcat tags: `ProcessOutput`, `ProcessHelper`, `BionicProgramLauncherComponent`, `GlibcProgramLauncherComponent`,
+- Useful logcat tags: `System.out` (guest output), `ProcessHelper`, `BionicProgramLauncherComponent`, `GlibcProgramLauncherComponent`,
   `XServerScreen`, `preLaunchApp`, `GameFixes`, `ContentsManager`, `Extraction`, `SteamTokenLogin`, `achievements`,
   `EVSHIM_HOST`, `PowerManager`, `installRedist`, `GameNativeApi`, `SteamInviteState`.
 - Logged env vars go through `EnvVarRedaction`. Caution when sharing logs: `SteamTokenLogin` debug-logs the
@@ -457,7 +457,7 @@ Verbosity controls:
 
 ## 9. Fork vs upstream
 
-- The clone is shallow (50 commits, `git rev-parse --is-shallow-repository` = true). All 50 are upstream squash merges (`(#NNNN)`)
+- When this was written the clone was shallow (50 commits, `git rev-parse --is-shallow-repository` = true). All 50 are upstream squash merges (`(#NNNN)`)
   by upstream authors, and the fork's `master` on GitHub is at the same commit `f8f8182` (2026-11-26). No fork-only commits or PRs
   are visible.
 - **Upstream (`utkarshdalal/GameNative`) could not be queried from this session.** Its GitHub access is limited to

@@ -105,7 +105,7 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
   `Android/data/<pkg>/files/wine_logs/wine_debug.log`, **Enable Box86/64 Logs**, crash logs in `crash_logs/`.
 - Game menu **Get AI help** = debug run: `WINEDEBUG=warn+seh,+loaddll,+process,+timestamp,+pid,+tid`, full logcat
   capture, report in `files/debug_reports/<appId>_<ts>/` (log.gz, logcat.gz, header.json with container config), shareable.
-- Logcat tags: `ProcessOutput` (guest stdout), `BionicProgramLauncherComponent`, `XServerScreen`, `preLaunchApp`, `GameFixes`.
+- Logcat tags: `System.out` (guest stdout/stderr), `BionicProgramLauncherComponent`, `XServerScreen`, `preLaunchApp`, `GameFixes`.
 - Not exported: bionic Steam `cache/sb_host.log`, headless `Steam/steamhost_status`, Valve `Steam/logs/`.
   Getting them needs `adb shell run-as <pkg>` on a debuggable build.
 
