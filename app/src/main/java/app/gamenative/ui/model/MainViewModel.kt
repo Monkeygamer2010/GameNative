@@ -662,6 +662,8 @@ class MainViewModel @Inject constructor(
 
             // A new launch is a new impression: never reuse the previous launch's ad.
             bootAdHiddenAtMs = 0L
+            // The splash keeps its last text between launches; start from the initial one, not the previous boot's last step.
+            setBootingSplashText(MainState().bootingSplashText)
             setShowBootingSplash(true)
             setExecArgs(execArgs)
             bootAwaitingGameWindow = _state.value.bootAd != null
