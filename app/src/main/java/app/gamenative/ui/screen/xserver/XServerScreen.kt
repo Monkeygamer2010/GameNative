@@ -6380,13 +6380,7 @@ private fun hasContainerVariantChanged(container: Container, imageFs: ImageFs): 
 /** Launch-time check that the container selects X11; */
 internal fun resolveDisplayX11(container: Container?): Boolean {
     if (container == null || Container.isX11Display(container.containerVariant, container.displayServer)) return true
-    // Only Steam games are started through the Valve client; other stores keep Gamescope.
-    if (ContainerUtils.extractGameSourceFromContainerId(container.id) == GameSource.STEAM &&
-        GamescopeSettings.valveSteamClientUsesX11(
-            container.containerVariant, container.displayServer, container.isLaunchRealSteam, container.isLaunchBionicSteam,
-            container.steamType,
-        )
-    ) {
+    if (GamescopeSettings.valveSteamClientUsesX11(container)) {
         Timber.tag("XServerScreen").w(
             "Workaround (GamescopeSettings.VALVE_STEAM_CLIENT_USES_X11): Steam type %s runs on X11; the container stays on Gamescope",
             container.steamType,

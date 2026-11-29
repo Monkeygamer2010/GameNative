@@ -974,7 +974,8 @@ object FossilizeManager {
                     appVersion = BuildConfig.VERSION_NAME,
                     gpu = runCatching { GPUInformation.getRenderer(context) }.getOrDefault(""),
                     driver = driverIdentity(container),
-                    displayServer = container.displayServer.orEmpty(),
+                    // what the session ran on: the Normal-Steam workaround runs a Gamescope container on X11
+                    displayServer = app.gamenative.display.GamescopeSettings.sessionDisplayServer(container).orEmpty(),
                 )
                 when (val slot = ShaderCacheApi.beginUpload(key, meta)) {
                     is ApiResult.Success -> {

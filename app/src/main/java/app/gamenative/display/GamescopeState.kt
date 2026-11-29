@@ -1,6 +1,8 @@
 package app.gamenative.display
 
 import app.gamenative.PluviaApp
+import app.gamenative.data.GameSource
+import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
 import com.winlator.core.AppUtils
 import java.io.File
@@ -37,15 +39,35 @@ object GamescopeSettings {
      */
     const val VALVE_STEAM_CLIENT_USES_X11 = true
 
-    /** Whether [VALVE_STEAM_CLIENT_USES_X11] applies: a Gamescope container set to start Steam games through the Valve client. */
+    /**
+     * Whether [VALVE_STEAM_CLIENT_USES_X11] applies to these settings: a Gamescope container set to start the Valve client.
+     * [enabled] is the constant; tests pass it explicitly.
+     */
     fun valveSteamClientUsesX11(
         containerVariant: String?,
         displayServer: String?,
         launchRealSteam: Boolean,
         launchBionicSteam: Boolean,
         steamType: String?,
-    ): Boolean = VALVE_STEAM_CLIENT_USES_X11 && launchRealSteam && !launchBionicSteam &&
+        enabled: Boolean = VALVE_STEAM_CLIENT_USES_X11,
+    ): Boolean = enabled && launchRealSteam && !launchBionicSteam &&
         !Container.STEAM_TYPE_HEADLESS.equals(steamType, ignoreCase = true) && !Container.isX11Display(containerVariant, displayServer)
+
+    /**
+     * [valveSteamClientUsesX11] for a container's game session: only a Steam game is started through the Valve client, and
+     * a custom absolute exe is started directly (getWineStartCommand checks that first).
+     */
+    fun valveSteamClientUsesX11(container: Container): Boolean =
+        ContainerUtils.extractGameSourceFromContainerId(container.id) == GameSource.STEAM &&
+            !ContainerUtils.isAbsoluteWindowsPath(container.executablePath) &&
+            valveSteamClientUsesX11(
+                container.containerVariant, container.displayServer, container.isLaunchRealSteam, container.isLaunchBionicSteam,
+                container.steamType,
+            )
+
+    /** The display server [container]'s game session runs on: the saved one, or X11 when [VALVE_STEAM_CLIENT_USES_X11] applies. */
+    fun sessionDisplayServer(container: Container): String? =
+        if (valveSteamClientUsesX11(container)) Container.DISPLAY_SERVER_X11 else container.displayServer
 
     const val GUEST_GL_ZINK = "zink"
 
