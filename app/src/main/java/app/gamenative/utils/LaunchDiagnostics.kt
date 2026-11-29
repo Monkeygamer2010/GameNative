@@ -49,9 +49,9 @@ object LaunchDiagnostics {
         synchronized(lock) {
             launchStartedAtMs = System.currentTimeMillis()
             commands.clear()
-            steamExtraArgs = null
             exitStatus = null
             exitedAtMs = 0L
+            steamExtraArgs = null
             seen.clear()
             lastSampleMs = 0L
         }
@@ -168,7 +168,6 @@ object LaunchDiagnostics {
                     }
                 },
             )
-            put("steam_extra_args", steamExtraArgs?.let(redactor::redact) ?: JSONObject.NULL)
             put("exit_status", status ?: JSONObject.NULL)
             put("exit_signal", signalName(status) ?: JSONObject.NULL)
             put("exited_after_ms", if (exitedAtMs > 0) exitedAtMs - launchStartedAtMs else JSONObject.NULL)
@@ -190,6 +189,7 @@ object LaunchDiagnostics {
                 },
             )
             put("process_sample_interval_ms", SAMPLE_INTERVAL_MS)
+            put("steam_extra_args", steamExtraArgs?.let(redactor::redact) ?: JSONObject.NULL)
         }
     }
 }
