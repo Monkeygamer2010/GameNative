@@ -5103,7 +5103,9 @@ private fun setupXEnvironment(
 private fun steamExtraArgsSuffix(container: Container): String {
     val args = container.steamExtraArgs
     if (args.isEmpty()) return ""
-    Timber.tag("XServerScreen").i("Extra Steam client arguments: $args")
+    LaunchDiagnostics.recordSteamExtraArgs(args)
+    // redacted: someone may type "-login user password" into the field
+    Timber.tag("XServerScreen").i("Extra Steam client arguments: ${LaunchLogBundle.redactor().redact(args)}")
     return " $args"
 }
 

@@ -24,6 +24,10 @@ class LogRedactor(secrets: Collection<String?> = emptyList()) {
         s = JWT.replace(s, "<jwt>")
         s = QUOTED_PAIR.replace(s) { m -> "${m.groupValues[1]}${m.groupValues[2]}\"$MASK\"" }
         s = BARE_PAIR.replace(s) { m -> "${m.groupValues[1]}${m.groupValues[2]}${m.groupValues[3]}$MASK" }
+        s = STEAM_LOGIN.replace(s) { m ->
+            val password = if (m.groupValues[4].isNotEmpty()) m.groupValues[4] + MASK else ""
+            m.groupValues[1] + m.groupValues[2] + MASK + password
+        }
         s = STEAM_ID64.replace(s, "<steamid>")
         s = STEAM3_ID.replace(s, "[U:1:<id>]")
         s = EMAIL.replace(s, "<email>")
@@ -43,6 +47,12 @@ class LogRedactor(secrets: Collection<String?> = emptyList()) {
 
         /** `"Key" "value"` (VDF) and `"key": "value"` (JSON). */
         private val QUOTED_PAIR = Regex("""("(?:$KEYS)")(\s*:?\s*)"[^"]*"""", RegexOption.IGNORE_CASE)
+
+        /** Steam's `-login <user> [<password>]` (and SteamCMD's `+login`): the values follow as separate arguments. */
+        private val STEAM_LOGIN = Regex(
+            """(?<!\w)([-+]login)(\s+)("[^"]*"|[^\s"]+)(?:(\s+)(?![-+])("[^"]*"|[^\s"]+))?""",
+            RegexOption.IGNORE_CASE,
+        )
 
         /** `key=value`, `key: value`, `-AUTH_PASSWORD=value`, `?token=value`. */
         private val BARE_PAIR = Regex("""(\b(?:$KEYS))(\s*)([=:]\s*"?)[^\s"&,;)\]}]+""", RegexOption.IGNORE_CASE)

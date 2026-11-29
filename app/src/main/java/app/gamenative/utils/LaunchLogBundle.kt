@@ -86,8 +86,6 @@ object LaunchLogBundle {
             put("recorded_at_ms", System.currentTimeMillis())
             put("app_version", BuildConfig.VERSION_NAME)
             put("steam_mode", steamMode(container))
-            val valveClient = container.isLaunchRealSteam && !container.isLaunchHeadlessSteam
-            put("steam_extra_args", if (valveClient) redactor.redact(container.steamExtraArgs) else JSONObject.NULL)
             put("container_variant", container.containerVariant)
             put("wine_version", container.wineVersion)
             put("display_server", container.displayServer)
