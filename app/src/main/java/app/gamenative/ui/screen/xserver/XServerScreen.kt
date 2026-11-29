@@ -4615,12 +4615,13 @@ private fun setupXEnvironment(
 
     GuestOutputTail.reset()
     LaunchDiagnostics.beginLaunch()
-    // Live session logs (gamescope.log, processes.log, session logcat); a Wine trace going to its file is not also copied to logcat.
+    // Live session logs (gamescope.log, processes.log, session logcat); a Wine trace going to wine_debug.log is not also copied to logcat.
     SessionLogs.begin(
         LaunchLogBundle.lastLaunchDir(container.rootDir),
         if (isX11Display) "x11" else "gamescope",
         captureLogcat = !debugRun,
-        echoGuestOutput = !captureLogs,
+        // a Get AI help run keeps the copy: its report's logcat.gz has always had the guest lines interleaved
+        echoGuestOutput = !captureLogs || debugRun,
     )
     ProcessHelper.addDebugCallback { line ->
         GuestOutputTail.append(line)

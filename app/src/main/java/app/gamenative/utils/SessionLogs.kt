@@ -5,6 +5,7 @@ import com.winlator.core.ProcessHelper
 import java.io.File
 import java.io.Writer
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import timber.log.Timber
 
 /**
@@ -34,16 +35,17 @@ object SessionLogs {
         private var written = 0L
         private var full = false
 
-        fun line(text: String) {
-            if (full) return
+        /** [keep] lines are written even past the cap: the few that say how a session ended. */
+        fun line(text: String, keep: Boolean = false) {
+            if (full && !keep) return
             written += text.length + 1
-            if (written > cap) {
+            if (!full && written > cap) {
                 full = true
-                writer.write("--- cut: this log stops at ${cap / 1024} KB ---\n")
-            } else {
-                writer.write(text)
-                writer.write("\n")
+                writer.write("--- cut: this log stops at ${cap / 1024} KB; only the session-end lines follow ---\n")
+                if (!keep) return
             }
+            writer.write(text)
+            writer.write("\n")
         }
 
         fun flush() = runCatching { writer.flush() }
@@ -69,6 +71,7 @@ object SessionLogs {
     fun begin(dir: File?, display: String, captureLogcat: Boolean, echoGuestOutput: Boolean) {
         end()
         ProcessHelper.setEchoOutputToLogcat(echoGuestOutput)
+        writeErrorLogged = false
         synchronized(lock) {
             startedAtMs = System.currentTimeMillis()
             if (dir == null) return
@@ -103,38 +106,53 @@ object SessionLogs {
     private val GAMESCOPE_LINE_PREFIXES = listOf("[gamescope", "[gndrm", "gn-", "(EE)", "(WW)", "(II)", "_XSERVTrans")
     private val GAMESCOPE_LINE_MARKERS = listOf("gn-vkshim:", "xkbcomp", "XKEYBOARD")
 
-    /** Fed every guest output line (stdout and stderr threads). */
+    /**
+     * Fed every guest output line (stdout and stderr threads). It never throws: the caller is the loop that drains the
+     * guest's pipe, and an exception there would stop reading the guest's output.
+     */
     fun onGuestOutputLine(line: String) {
         if (!isGamescopeLine(line)) return
-        synchronized(lock) {
-            val file = gamescopeFile ?: return
-            val log = gamescopeLog
-                ?: runCatching { CappedLog(file.bufferedWriter(), GAMESCOPE_CAP_BYTES) }.getOrNull()?.also { gamescopeLog = it }
-                ?: return
-            log.line(String.format(Locale.US, "+%.3f %s", (System.currentTimeMillis() - startedAtMs) / 1000.0, line))
-            log.flush()
+        try {
+            synchronized(lock) {
+                val file = gamescopeFile ?: return
+                val log = gamescopeLog ?: CappedLog(file.bufferedWriter(), GAMESCOPE_CAP_BYTES).also { gamescopeLog = it }
+                val keep = line.startsWith("[gamescopereaper") || line.contains("Primary child shut down")
+                log.line(String.format(Locale.US, "+%.3f %s", (System.currentTimeMillis() - startedAtMs) / 1000.0, line), keep)
+                log.flush()
+            }
+        } catch (t: Throwable) {
+            writeFailed(t)
         }
     }
 
-    /** One /proc sample for processes.log; called from [LaunchDiagnostics]' sampler thread. */
+    /** One write error per session goes to the log; the session logs just stop growing. */
+    private fun writeFailed(t: Throwable) {
+        if (!writeErrorLogged) {
+            writeErrorLogged = true
+            Timber.w(t, "SessionLogs: could not write a session log")
+        }
+    }
+
+    @Volatile private var writeErrorLogged = false
+
+    /** One /proc sample for processes.log; called from [LaunchDiagnostics]' sampler thread. Never throws. */
     fun sampleProcesses(nowMs: Long) {
-        if (synchronized(lock) { reaperView } == null) return
-        val procs = scanProcesses()
-        synchronized(lock) {
-            reaperView?.onSample(nowMs, procs, ::resolveBare)
-            processesLog?.flush()
-            val file = logcatFile
-            if (logcat != null && file != null && file.length() > LOGCAT_CAP_BYTES) {
-                stopLogcat()
-                logcatCut = true
+        try {
+            if (synchronized(lock) { reaperView } == null) return
+            val procs = scanProcesses()
+            synchronized(lock) {
+                reaperView?.onSample(nowMs, procs, ::resolveBare)
+                processesLog?.flush()
             }
+        } catch (t: Throwable) {
+            writeFailed(t)
         }
     }
 
     /** The session ended: closes the files and puts logcat echoing back. */
     fun end() {
         synchronized(lock) {
-            reaperView?.finish(System.currentTimeMillis())
+            runCatching { reaperView?.finish(System.currentTimeMillis()) }.onFailure(::writeFailed)
             reaperView = null
             processesLog?.close()
             processesLog = null
@@ -154,15 +172,46 @@ object SessionLogs {
 
     private fun startLogcat(file: File) {
         try {
-            logcat = ProcessBuilder(
+            val process = ProcessBuilder(
                 "logcat", "-v", "threadtime", "--pid=${android.os.Process.myPid()}", "-T", LOGCAT_BACKLOG_LINES.toString(),
             ).redirectOutput(file).redirectErrorStream(true).start()
+            logcat = process
             logcatFile = file
+            watchLogcatSize(process, file)
         } catch (t: Throwable) {
             Timber.w(t, "SessionLogs: could not start the session logcat")
             logcat = null
         }
     }
+
+    /**
+     * Stops the capture at [LOGCAT_CAP_BYTES]. Its own thread, so the cap holds even when no guest ever starts (a launch
+     * that fails during setup never reaches the process sampler or [end]).
+     */
+    private fun watchLogcatSize(process: Process, file: File) {
+        Thread({
+            try {
+                while (!process.waitFor(LOGCAT_CHECK_MS, TimeUnit.MILLISECONDS)) {
+                    if (file.length() > LOGCAT_CAP_BYTES) {
+                        synchronized(lock) {
+                            if (logcat === process) {
+                                stopLogcat()
+                                logcatCut = true
+                            }
+                        }
+                        process.destroy()
+                        return@Thread
+                    }
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "session-logcat-cap").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private const val LOGCAT_CHECK_MS = 2000L
 
     private fun stopLogcat() {
         logcat?.let { runCatching { it.destroy() } }

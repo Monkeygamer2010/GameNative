@@ -34,7 +34,9 @@ internal class GamescopeReaperView(private val startedAtMs: Long, private val ou
                 emit(nowMs, "start pid=${p.pid} ppid=${p.ppid} pgid=${p.pgid} sid=${p.sid} comm=${p.comm} ${describe(p, guest)}")
             } else if (t.proc.argv0 != p.argv0 || t.proc.argv1 != p.argv1) {
                 t.proc = p
+                val was = t.guestImage
                 t.guestImage = guestImage(p, resolveBare)
+                if (was != null && t.guestImage == null) lastGuest = "${basename(was)} pid ${p.pid} (exec'd away)"
                 emit(nowMs, "exec pid=${p.pid} comm=${p.comm} ${describe(p, t.guestImage)}")
             } else {
                 t.proc = p
