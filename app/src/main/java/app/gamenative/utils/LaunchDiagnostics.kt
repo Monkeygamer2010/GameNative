@@ -36,6 +36,13 @@ object LaunchDiagnostics {
 
     @Volatile private var sampler: Thread? = null
 
+    private var steamExtraArgs: String? = null
+
+    /** The container's extra Valve client arguments, when the game command was built with them. */
+    fun recordSteamExtraArgs(args: String) {
+        synchronized(lock) { steamExtraArgs = args }
+    }
+
     /** A new launch: forget the previous one. */
     fun beginLaunch() {
         stopProcessSampler()
@@ -44,6 +51,7 @@ object LaunchDiagnostics {
             commands.clear()
             exitStatus = null
             exitedAtMs = 0L
+            steamExtraArgs = null
             seen.clear()
             lastSampleMs = 0L
         }
@@ -181,6 +189,7 @@ object LaunchDiagnostics {
                 },
             )
             put("process_sample_interval_ms", SAMPLE_INTERVAL_MS)
+            put("steam_extra_args", steamExtraArgs?.let(redactor::redact) ?: JSONObject.NULL)
         }
     }
 }

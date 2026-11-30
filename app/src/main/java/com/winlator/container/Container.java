@@ -93,6 +93,8 @@ public class Container {
     public static final String STEAM_TYPE_LIGHT = "light";
     public static final String STEAM_TYPE_ULTRALIGHT = "ultralight";
     public static final String STEAM_TYPE_HEADLESS = "headless";
+    /** Extra arguments for the Valve client (Normal, Light, Ultra Light), stored as an extra; empty by default. */
+    public static final String EXTRA_STEAM_EXTRA_ARGS = "steamExtraArgs";
 
     public static final String RUNTIME_WINE = "wine";
     public static final String RUNTIME_WEBVIEW = "webview";
@@ -448,6 +450,11 @@ public class Container {
 
     public void setLaunchRealSteam(boolean launchRealSteam) {
         this.launchRealSteam = launchRealSteam;
+    }
+
+    /** The user's extra Valve client arguments, trimmed; "" when none. */
+    public String getSteamExtraArgs() {
+        return getExtra(EXTRA_STEAM_EXTRA_ARGS, "").trim();
     }
 
     /** Real Steam through the headless steamhost rather than the Valve GUI client. */

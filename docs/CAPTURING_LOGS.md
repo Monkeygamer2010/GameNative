@@ -68,6 +68,9 @@ Masked everywhere: tokens and passwords (key/value pairs, VDF entries, JWTs), th
 SteamID and account ID, e-mail addresses and public IP addresses. Masking is pattern-based, so skim a file before
 posting it publicly.
 
+For a Normal, Light or Ultra Light Steam container, `launch_info.json` also has `steam_extra_args`: what the container's
+**Extra Steam launch arguments** field added to `steam.exe` (General tab, under **Steam Type**).
+
 ## 5. Fallback: adb (computer needed)
 
 The fork build is debuggable, so `run-as` can read its private files. Replace `STEAM_550` with the game's container

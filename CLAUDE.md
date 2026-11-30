@@ -84,7 +84,7 @@ audio, renderer, guest launcher) and runs `wine explorer /desktop=shell,WxH winh
 |---|---|---|
 | Launch Steam Client **off** | `launchRealSteam=false` | gbe_fork `steamclient_loader_x64.exe` (or game exe with Use Legacy DRM). No real friends/lobbies |
 | Launch Steam Client + **Headless** (default type) | `launchRealSteam`, `steamType=headless` | GameNative `steamhost` as `steam.exe` (closed, `steamhost-*.tzst`), `STEAMHOST_*` env |
-| Launch Steam Client + **Normal/Light/Ultra Light** | `steamType=normal...` | Valve GUI `steam.exe -silent ... -applaunch <id>` (`steam.tzst`). Type only picks the box64rc |
+| Launch Steam Client + **Normal/Light/Ultra Light** | `steamType=normal...` | Valve GUI `steam.exe -silent ... [steamExtraArgs] -applaunch <id>` (`steam.tzst`). Type only picks the box64rc |
 | **Enable Experimental Bionic Steam** (bionic containers only) | `launchBionicSteam` | game exe directly. `libsteambootstrap.so` host + Android `libsteamclient.so`, Proton `lsteamclient.dll` |
 
 Defaults for new containers come from `PrefManager.launchRealSteam/launchBionicSteam`. Best configs and game fixes can change them.

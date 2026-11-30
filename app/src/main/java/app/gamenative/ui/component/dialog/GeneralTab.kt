@@ -495,6 +495,17 @@ fun GeneralTabContent(
                     state.config.value = config.copy(steamType = type)
                 },
             )
+            if (!config.steamType.equals(Container.STEAM_TYPE_HEADLESS, ignoreCase = true)) {
+                NoExtractOutlinedTextField(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    value = config.steamExtraArgs,
+                    onValueChange = { state.config.value = config.copy(steamExtraArgs = it) },
+                    label = { Text(text = stringResource(R.string.steam_extra_args)) },
+                    placeholder = { Text(text = stringResource(R.string.steam_extra_args_example)) },
+                    supportingText = { Text(text = stringResource(R.string.steam_extra_args_description)) },
+                    singleLine = true,
+                )
+            }
         }
         }
         if (config.containerVariant.equals(Container.BIONIC, ignoreCase = true)) {

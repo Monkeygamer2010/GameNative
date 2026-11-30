@@ -5111,6 +5111,17 @@ private fun setupXEnvironment(
     )
     return environment
 }
+
+/** " <args>" for the container's extra Valve client arguments, or "" when there are none. */
+private fun steamExtraArgsSuffix(container: Container): String {
+    val args = container.steamExtraArgs
+    if (args.isEmpty()) return ""
+    LaunchDiagnostics.recordSteamExtraArgs(args)
+    // redacted: someone may type "-login user password" into the field
+    Timber.tag("XServerScreen").i("Extra Steam client arguments: ${LaunchLogBundle.redactor().redact(args)}")
+    return " $args"
+}
+
 private fun getWineStartCommand(
     context: Context,
     appId: String,
@@ -5556,9 +5567,10 @@ private fun getWineStartCommand(
             }
             "\"C:\\\\Program Files (x86)\\\\Steam\\\\steamapps\\\\common\\\\$gameFolderName\\\\$normalizedExe\"" + stubArgs
         } else if (container.isLaunchRealSteam && !container.isLaunchHeadlessSteam) {
-            // Valve GUI client boots and starts the game itself
+            // Valve GUI client boots and starts the game itself. The container's extra client arguments go before
+            // -applaunch: Steam hands everything after "-applaunch <id>" to the game.
             "\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\" -silent -vgui -tcp " +
-                    "-nobigpicture -nofriendsui -nochatui -nointro -applaunch $gameId"
+                    "-nobigpicture -nofriendsui -nochatui -nointro" + steamExtraArgsSuffix(container) + " -applaunch $gameId"
         } else if (container.isLaunchHeadlessSteam) {
             val appDirPath = SteamService.getAppDirPath(gameId)
             // Mirror Steam's LaunchApp: the app's launch config supplies executable,

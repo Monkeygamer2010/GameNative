@@ -82,4 +82,15 @@ class LogRedactorTest {
             short.redact("wine started winehandler.exe in /home/wine/x"),
         )
     }
+
+    @Test
+    fun steamLoginArgumentsAreMasked() {
+        val plain = LogRedactor()
+        assertEquals(
+            "steam.exe -login <redacted> <redacted> -applaunch 550",
+            plain.redact("steam.exe -login someuser hunter2 -applaunch 550"),
+        )
+        assertEquals("-login <redacted> -console", plain.redact("-login someuser -console"))
+        assertEquals("auto-login enabled", plain.redact("auto-login enabled"))
+    }
 }
