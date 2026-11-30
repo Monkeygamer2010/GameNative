@@ -141,3 +141,5 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
 - BO3 (Steam 311210) Media Foundation error: no Media Foundation win component exists (only `wmdecoder`). See the Win components /
   game fixes notes in ARCHITECTURE section 4.
 - L4D2 (Steam 550) online with friends under each Steam mode: ARCHITECTURE section 5, "Why heads-up (2)...".
+- Normal Steam + Gamescope ends the session about 2 s after Steam's last GPU probe exits: the prebuilt `gamescopereaper`
+  (payload >= 20261116.1) does not count `steam.exe`/`steamwebhelper.exe` as guests. See `docs/investigations/l4d2-normal-gamescope.md`.
