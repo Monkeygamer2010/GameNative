@@ -82,6 +82,7 @@ import app.gamenative.utils.DiagnosticsLog
 import app.gamenative.utils.GameCompatibilityCache
 import app.gamenative.utils.GameCompatibilityService
 import app.gamenative.utils.GpuGameStatsCache
+import app.gamenative.utils.LaunchLogBundle
 import app.gamenative.utils.ManifestInstaller
 import app.gamenative.utils.createPinnedShortcut
 import app.gamenative.store.StorePageLaunchResult
@@ -621,6 +622,39 @@ abstract class BaseAppScreen {
                     }
                     context.startActivity(
                         Intent.createChooser(intent, context.getString(R.string.option_export_run_metrics)),
+                    )
+                }
+            },
+        )
+    }
+
+    /** Shares a zip of the last launch's record and logs (Steam client, bionic Steam host, Wine, app); built locally, never uploaded. */
+    @Composable
+    protected open fun getExportLaunchLogsOption(
+        context: Context,
+        libraryItem: LibraryItem,
+    ): AppMenuOption? {
+        if (!LaunchLogBundle.hasAnything(context, libraryItem.appId)) return null
+        val scope = rememberCoroutineScope()
+        return AppMenuOption(
+            AppOptionMenuType.ExportLaunchLogs,
+            onClick = {
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        LaunchLogBundle.export(context, libraryItem.appId, libraryItem.name)
+                    }
+                    if (file == null) {
+                        SnackbarManager.show(context.getString(R.string.launch_logs_export_failed))
+                        return@launch
+                    }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(intent, context.getString(R.string.option_export_launch_logs)),
                     )
                 }
             },
@@ -1395,6 +1429,7 @@ abstract class BaseAppScreen {
             getAiDebugRunOption(context, libraryItem, onAiDebugRun)?.let { menuOptions.add(it) }
             getShareDiagnosticsOption(context, libraryItem)?.let { menuOptions.add(it) }
             getExportRunMetricsOption(context, libraryItem)?.let { menuOptions.add(it) }
+            getExportLaunchLogsOption(context, libraryItem)?.let { menuOptions.add(it) }
             getResetContainerOption(context, libraryItem)?.let { menuOptions.add(it) }
             getCreateShortcutOption(context, libraryItem)?.let { menuOptions.add(it) }
             getExportContainerOption(context, libraryItem, exportFrontendLauncher)?.let { menuOptions.add(it) }

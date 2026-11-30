@@ -2527,6 +2527,8 @@
     <string name="option_play_with_diagnostics">Diagnostic Run</string>
     <string name="option_share_diagnostics">Share diagnostics</string>
     <string name="option_export_run_metrics">Export last run metrics</string>
+    <string name="option_export_launch_logs">Export launch logs</string>
+    <string name="launch_logs_export_failed">Could not collect the launch logs</string>
     <string name="option_ai_debug_run">Get AI help</string>
     <string name="debug_report_title">AI Debug Report</string>
     <string name="debug_report_summary">%1$s · %2$s</string>

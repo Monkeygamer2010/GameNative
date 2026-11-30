@@ -232,7 +232,9 @@ public class GlibcProgramLauncherComponent extends GuestProgramLauncherComponent
         String command = box64Path + " " + guestExecutable;
         Log.d("GlibcProgramLauncherComponent", "Final command: " + command);
 
+        app.gamenative.utils.LaunchDiagnostics.recordGuestStart(command, workingDir != null ? workingDir : rootDir);
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir != null ? workingDir : rootDir, (status) -> {
+            app.gamenative.utils.LaunchDiagnostics.recordGuestExit(status);
             Log.d("GlibcProgramLauncherComponent", "Process terminated " + pid + " with status " + status);
             synchronized (lock) {
                 pid = -1;

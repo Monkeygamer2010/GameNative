@@ -121,13 +121,20 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
 
 ## Debugging (user-side, no adb)
 
+- Phone guide: `docs/CAPTURING_LOGS.md`. Game page -> **Options** -> **Help & Info** -> **Export launch logs** shares a local zip
+  (`utils/LaunchLogBundle.kt`): launch record (`utils/LaunchDiagnostics.kt`: command lines, exit status/signal, process
+  timeline), Wine output tail, container config, last run, Wine debug log, `sb_host.log`, Steam `logs/` and `debug.log` files,
+  logcat. Text goes through `utils/LogRedactor.kt`. The session's record lives in `<container>/.gamenative/last_launch/`.
+
 - Settings -> Debug: **Save logcat** (1000 lines, app PID), **Enable Wine Debug Logs** + channel picker ->
   `Android/data/<pkg>/files/wine_logs/wine_debug.log`, **Enable Box86/64 Logs**, crash logs in `crash_logs/`.
 - Game menu **Get AI help** = debug run: `WINEDEBUG=warn+seh,+loaddll,+process,+timestamp,+pid,+tid`, full logcat
   capture, report in `files/debug_reports/<appId>_<ts>/` (log.gz, logcat.gz, header.json with container config), shareable.
 - Logcat tags: `System.out` (guest stdout/stderr), `BionicProgramLauncherComponent`, `XServerScreen`, `preLaunchApp`, `GameFixes`.
-- Not exported: bionic Steam `cache/sb_host.log`, headless `Steam/steamhost_status`, Valve `Steam/logs/`.
-  Getting them needs `adb shell run-as <pkg>` on a debuggable build.
+- Never exported: Steam crash dumps (raw memory). adb: `adb exec-out run-as app.gamenative.fork ...` (fork build is debuggable).
+- Launch-record extras (`launch_diagnostics`, `local_crash_fingerprint`) are added only to the local run file, never to
+  the `game_exited` analytics event. `crash_fingerprint` in the run file must stay as analytics has it: Optimize reads it
+  into the outcome reports it sends. Keep it that way.
 
 ## Open investigations (fork owner's device: Galaxy S25+, Adreno)
 
