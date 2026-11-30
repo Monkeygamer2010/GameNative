@@ -49,6 +49,24 @@ printf 'sdk.dir=%s\nPOSTHOG_API_KEY=dummy\nPOSTHOG_HOST=https://us.i.posthog.com
 - `-PmanifestTests` enables `ManifestIdCorrelationTest` (downloads every manifest entry; slow).
 - Nothing here can run the app: no device or GPU. Runtime behaviour must be tested on the phone.
 
+## Fork test builds (this fork only)
+
+- `debug` = side-by-side build: `app.gamenative.fork`, label "GameNative Fork", version name `1.4.1-fork.<sha>`
+  (`-Pgamenative.versionNameSuffix`), signed with the committed public key `app/fork-debug.keystore` (pass `gamenative-fork`).
+  It is debuggable, so `adb shell run-as app.gamenative.fork ...` works.
+- CI: `.github/workflows/fork-test-build.yml` runs on every push to `claude/**` and on manual dispatch. It runs
+  `:app:bundleModernDebug`, then bundletool's universal APK, then publishes a GitHub **pre-release** `fork-test-<run>.<attempt>-<sha>` with the APK
+  (keeps the newest 10). Manual "Run workflow" only shows once the file is on the default branch.
+- Expected to work (unverified on device): bionic containers, Steam login and downloads, local logs. **Likely broken**: glibc
+  containers (bundled box64's ELF interpreter is `/data/data/app.gamenative/...`) and the **Gamescope** display server (its
+  Xwayland has `/data/user/0/app.gamenative/files/gamescope/...` compiled in for xkbcomp/XKB/tmp). Use X11 if Gamescope fails.
+- Server features: debug builds call `https://api.gamenative.app` (`BuildConfig.DEBUG_API_BASE_URL`), but the API is meant
+  for official builds (Play Integrity, key attestation, signing cert; `utils/PlayIntegrity.kt`). Expect **best/known configs,
+  community configs, Optimize, Get AI help / support chat, compatibility data, shader cache and supporter perks** to fail or be
+  refused. Purchases (RevenueCat) are tied to the official package. Analytics are off (no PostHog key means `optOut`). Never bypass the checks.
+- Deep links (`gamenative://`, `home://pluvia`, `nxm://`, `app.gamenative://oauth`) are claimed by both installs, so Android may ask
+  which app to use. Nexus Mods login may land in the official app.
+
 ## Launch path (short)
 
 Play -> `preLaunchApp` (container via `ContainerUtils.getOrCreateContainer`, game fixes, manifest installs,
@@ -70,6 +88,9 @@ audio, renderer, guest launcher) and runs `wine explorer /desktop=shell,WxH winh
 | **Enable Experimental Bionic Steam** (bionic containers only) | `launchBionicSteam` | game exe directly. `libsteambootstrap.so` host + Android `libsteamclient.so`, Proton `lsteamclient.dll` |
 
 Defaults for new containers come from `PrefManager.launchRealSteam/launchBionicSteam`. Best configs and game fixes can change them.
+`allowSteamUpdates` (container JSON) is stored and copied but **never read**: it has no effect in any mode. Valve client
+self-updates are blocked separately: `SteamUtils.restoreSteamApi` writes `Steam/steam.cfg` with `BootStrapperInhibitAll=Enable`
+when the file is missing (real and bionic Steam modes).
 Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
 
 ## Conventions
@@ -87,11 +108,10 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
 
 - `XServerScreen.kt` is near the dex verifier's register limit (see the comment in `SteamInviteState.kt`). Add helpers outside the composable.
 - Container env vars are merged **after** global WINEDEBUG and debug-run settings, so a per-container `WINEDEBUG` wins.
-- Debug builds: `GameNativeApi.BASE_URL` is `http://10.0.2.2:8787`. Override with
-  `adb shell setprop debug.gamenative.api_base https://api.gamenative.app`. The API also checks Play Integrity/attestation,
-  so server features (best config, Optimize, AI help, support) may not work in non-official builds. Do not try to bypass this.
-- Hardcoded `/data/data/app.gamenative` paths exist (`libevshim.so` fallback, `Container.java`, `DXVKHelper.java`,
-  `BionicProgramLauncherComponent.java`). They break a renamed applicationId (ARCHITECTURE section 10).
+- Debug API base: `BuildConfig.DEBUG_API_BASE_URL` (upstream default `http://10.0.2.2:8787`, fork debug sets the public API);
+  `adb shell setprop debug.gamenative.api_base <url>` overrides.
+- Never hardcode `/data/data/app.gamenative`: use `context.filesDir`, `ImageFs`, `Container.APP_DATA_DIR` or
+  `BuildConfig.APPLICATION_ID`. Prebuilt payloads (gamescope, glibc box64/libredirect) still embed the official path.
 - Most `.so` files are prebuilt and committed. Changing native code means rebuilding with the scripts in `tools/` or a temporary CMake
   block in `app/build.gradle.kts`, then copying the `.so` into `jniLibs/`.
 - Runtime payloads (imagefs, steamhost, gbe_fork, bionic Steam, drivers) come from `downloads.gamenative.app`.

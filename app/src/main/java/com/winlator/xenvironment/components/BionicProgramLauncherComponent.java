@@ -258,17 +258,10 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         final int MAX_PLAYERS = 4;
 
         // Get the number of enabled players directly from ControllerManager.
+        File gamepadTmpDir = ImageFs.find(environment.getContext()).getTmpDir();
         for (int i = 0; i < MAX_PLAYERS; i++) {
-            String memPath;
-            if (i == 0) {
-                // Player 1 uses the original, non-numbered path that is known to work.
-                memPath = "/data/data/app.gamenative/files/imagefs/tmp/gamepad.mem";
-            } else {
-                // Players 2, 3, 4 use a 1-based index.
-                memPath = "/data/data/app.gamenative/files/imagefs/tmp/gamepad" + i + ".mem";
-            }
-
-            File memFile = new File(memPath);
+            // Player 1 uses the original, non-numbered name; players 2, 3, 4 use a 1-based index.
+            File memFile = new File(gamepadTmpDir, i == 0 ? "gamepad.mem" : "gamepad" + i + ".mem");
             memFile.getParentFile().mkdirs();
             try (RandomAccessFile raf = new RandomAccessFile(memFile, "rw")) {
                 raf.setLength(64);
@@ -433,6 +426,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("LD_PRELOAD", ld_preload);
         envVars.put("EVSHIM_WINE", 1);
         envVars.put("EVSHIM_SHM_NAME", "controller-shm0");
+        // libevshim.so falls back to /data/data/app.gamenative/files; WinHandler maps gamepad_shm/ under this app's files dir.
+        envVars.put("EVSHIM_BASE_PATH", context.getFilesDir().getPath());
         envVars.put("SDL_LINUX_JOYSTICK_CLASSIC", "1");
 
         if (container != null && container.isFasterExternalLoading()) {

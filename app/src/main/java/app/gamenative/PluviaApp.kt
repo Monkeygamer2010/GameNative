@@ -156,6 +156,8 @@ class PluviaApp : SplitCompatApplication() {
             apiKey = BuildConfig.POSTHOG_API_KEY,
             host = BuildConfig.POSTHOG_HOST,
         ).apply {
+            // A build without a PostHog key (forks, local builds) records nothing and sends nothing.
+            optOut = BuildConfig.POSTHOG_API_KEY.isBlank()
             /* turn every event into an identified one */
             personProfiles = PersonProfiles.ALWAYS
             propertiesSanitizer = PostHogPropertiesSanitizer { properties ->

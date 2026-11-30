@@ -54,6 +54,15 @@ android {
     }
 
     signingConfigs {
+        // Fork test builds (debug): one committed key so successive CI builds install over each other.
+        // The key is public on purpose; it only signs side-by-side test builds, never a release.
+        create("forkDebug") {
+            storeFile = file("fork-debug.keystore")
+            storeType = "pkcs12"
+            storePassword = "gamenative-fork"
+            keyAlias = "fork"
+            keyPassword = "gamenative-fork"
+        }
         create("pluvia") {
             if (keystoreProperties != null) {
                 storeFile = file(keystoreProperties["storeFile"].toString())
@@ -85,12 +94,15 @@ android {
         buildConfigField("String", "REVENUECAT_API_KEY", "\"${secret("REVENUECAT_API_KEY").ifEmpty { "goog_iCoffJTvTFYjqalcgCdtXDErPQa" }}\"")
         buildConfigField("String", "STEAMGRIDDB_API_KEY", "\"${secret("STEAMGRIDDB_API_KEY")}\"")
         buildConfigField("String", "CLOUD_PROJECT_NUMBER", "\"${secret("CLOUD_PROJECT_NUMBER")}\"")
+        // GameNativeApi base URL for debug builds: the emulator's host loopback, where a local dev server runs.
+        buildConfigField("String", "DEBUG_API_BASE_URL", "\"http://10.0.2.2:8787\"")
         val iconValue = "@mipmap/ic_launcher"
         val iconRoundValue = "@mipmap/ic_launcher_round"
         manifestPlaceholders.putAll(
             mapOf(
                 "icon" to iconValue,
                 "roundIcon" to iconRoundValue,
+                "appLabel" to "@string/app_name",
             ),
         )
 
@@ -177,7 +189,13 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Fork: installs next to the official app (app.gamenative.fork, "GameNative Fork").
+            applicationIdSuffix = ".fork"
+            versionNameSuffix = providers.gradleProperty("gamenative.versionNameSuffix").getOrElse("-fork")
+            manifestPlaceholders["appLabel"] = "GameNative Fork"
+            signingConfig = signingConfigs.getByName("forkDebug")
+            // A phone cannot reach the emulator loopback; fork builds talk to the public API like any non-official build.
+            buildConfigField("String", "DEBUG_API_BASE_URL", "\"https://api.gamenative.app\"")
         }
         release {
             isMinifyEnabled = true
