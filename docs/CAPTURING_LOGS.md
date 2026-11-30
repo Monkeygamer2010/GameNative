@@ -12,7 +12,8 @@ are the app's English UI text.
 2. Scroll to the **Debug** section.
 3. Tap **Select Wine Debug Channels** and tick the channels you want. For a crash at start, `seh`, `loaddll`,
    `process` and `module` are a good set. Add `mfplat` for Media Foundation problems.
-4. Turn on **Enable Wine Debug Logs**. Wine output now goes to a log file as well as to the app log.
+4. Turn on **Enable Wine Debug Logs**. Wine output now goes to a log file instead of the app log, so the app log
+   keeps the launch steps.
 5. Only if the game runs through Box64: turn on **Enable Box86/64 Logs**.
 
 **One game only (overrides the app-wide setting)**
@@ -50,7 +51,10 @@ contains it.
 | File | What it holds |
 |---|---|
 | `README.txt` | When and from which build it was exported, and which files were present or missing. |
-| `launch_info.json` | The last launch: guest command lines (pre-install steps first, the game last), working dirs, **exit status and signal** of the top Wine process, how long after the start it exited, every Wine process seen (first/last seen, peak memory) and the **first one that went away**, Steam mode, Wine version, display server, last Wine and Steam error lines. |
+| `launch_info.json` | The last launch: guest command lines (pre-install steps first, the game last), working dirs, **exit status and signal** of the top Wine process, **who ended it** (`exit_initiator`: `app` with its `stop_reason` when you or the app quit it; `gamescope_reaper` when Gamescope's reaper ended it, either 2 s after the game quit or, for the Normal Steam bug, before the game started (`processes.log` tells which); `guest_exited` when the game or Wine ended by itself; `unknown`. The `Guest program terminated` line in logcat can be written before the reaper's line is read, so `launch_info.json` is the reference), how long after the start it exited, every Wine process seen (first/last seen, peak memory) and the **first one that went away**, Steam mode, Wine version, display server (`display_server` as set, `session_display` as used), the gamescope command line and payload, the game's environment variables (`guest_env`, credentials masked), last Wine and Steam error lines. |
+| `gamescope.log` | Gamescope sessions only: everything gamescope, its session reaper, Xwayland, the DRM/Vulkan shims and `gn-activate` printed, each line with its time since launch (`+12.345`). The reaper's `No guest process left. Ending session.` is here. |
+| `processes.log` | Every process of the session as the app saw it: start (pid, parent, process group, session, name, first two command-line entries), command-line changes and exit. `guest=yes` marks what the Gamescope reaper counts as a game, and `reaper-view:` lines say when it would arm, start its 2 s grace and end the session. Sampled every 250 ms for 3 minutes after the game starts, then every 2 s. |
+| `logcat_session.txt` | The app's own log from the start of the session (just before the game is launched), plus the 500 lines before it, up to 2 MB. Covers the launch even when the game ran for a long time. |
 | `guest_output_tail.txt` | The last ~256 KB of everything Wine, FEX/Box64, Gamescope and the game wrote to stdout/stderr during the launch. |
 | `container_config.json` | The container settings used for that launch. |
 | `last_run.json` | The run report: exit reason, session length, FPS, memory/thermal data, crash fingerprint, plus `local_crash_fingerprint` (built from the exit status and error lines when no crash pattern matched; local only), container config, device. |
@@ -62,7 +66,7 @@ contains it.
 | `steam/**/debug.log.tail.txt` | Chromium `debug.log` files the Steam web helper left in the Steam folder. |
 | `steam/steamhost_status.txt`, `steamhost_ceg_result.txt` | The headless Steam host's last stage (`logon`, `launching`, `failed ...`). |
 | `steam/dumps_list.txt` | Names, sizes and times of Steam crash dumps. The dumps themselves are **not** included: they contain raw memory. |
-| `logcat.txt` | The app's own log (last 4000 lines), including Wine output lines tagged `System.out`. |
+| `logcat.txt` | The app's own log (last 4000 lines at export time). Wine output appears under the tag `System.out` unless **Enable Wine Debug Logs** or **Enable Box86/64 Logs** was on (then it is only in the Wine log). |
 
 Masked everywhere: tokens and passwords (key/value pairs, VDF entries, JWTs), the signed-in account name, persona name,
 SteamID and account ID, e-mail addresses and public IP addresses. Masking is pattern-based, so skim a file before

@@ -39,6 +39,14 @@ public abstract class ProcessHelper {
     private static volatile boolean pauseActive = false;
     private static final Object pauseSignalLock = new Object();
 
+    /** Guest output is copied to logcat (System.out) unless the launch writes it to a log file of its own. */
+    private static volatile boolean echoOutputToLogcat = true;
+
+    /** Off while a launch captures guest output to wine_debug.log, so a Wine trace does not push the launch out of logcat. */
+    public static void setEchoOutputToLogcat(boolean echo) {
+        echoOutputToLogcat = echo;
+    }
+
     public static void suspendProcess(int pid) {
         Process.sendSignal(pid, SIGSTOP);
     }
@@ -421,7 +429,7 @@ public abstract class ProcessHelper {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (PRINT_DEBUG) System.out.println(line);
+                    if (PRINT_DEBUG && echoOutputToLogcat) System.out.println(line);
                     synchronized (debugCallbacks) {
                         if (!debugCallbacks.isEmpty()) {
                             for (Callback<String> callback : debugCallbacks) callback.call(line);

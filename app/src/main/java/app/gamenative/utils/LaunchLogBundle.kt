@@ -55,7 +55,8 @@ object LaunchLogBundle {
         ),
     )
 
-    private fun lastLaunchDir(containerRoot: File) = File(containerRoot, LAST_LAUNCH_DIR)
+    /** One session's record and live logs ([SessionLogs]); replaced when the next session starts. */
+    fun lastLaunchDir(containerRoot: File) = File(containerRoot, LAST_LAUNCH_DIR)
 
     private fun steamDir(containerRoot: File) = File(containerRoot, ".wine/drive_c/Program Files (x86)/Steam")
 
@@ -75,6 +76,7 @@ object LaunchLogBundle {
      */
     fun recordSession(container: Container, appId: String, reason: String, exitProperties: Map<String, Any>): Map<String, Any> = try {
         LaunchDiagnostics.stopProcessSampler()
+        SessionLogs.end()
         val redactor = redactor()
         val tailLines = GuestOutputTail.snapshot().lines().filter { it.isNotBlank() }
         val errorLines = tailLines.filter { ERROR_LINE.containsMatchIn(it) }.takeLast(MAX_ERROR_LINES)
@@ -101,6 +103,8 @@ object LaunchLogBundle {
             "launch_diagnostics" to linkedMapOf(
                 "exit_status" to (info.opt("exit_status").takeIf { it != JSONObject.NULL } ?: "unknown"),
                 "exit_signal" to (info.opt("exit_signal").takeIf { it != JSONObject.NULL } ?: ""),
+                "exit_initiator" to info.optString("exit_initiator"),
+                "stop_reason" to (info.opt("stop_reason").takeIf { it != JSONObject.NULL } ?: ""),
                 "first_exited_process" to (info.opt("first_exited_process").takeIf { it != JSONObject.NULL } ?: ""),
                 "steam_mode" to steamMode(container),
                 "last_guest_error_lines" to errorLines.takeLast(SAMPLE_LINES),
@@ -189,6 +193,9 @@ object LaunchLogBundle {
             val lastLaunch = lastLaunchDir(root)
             addFileTail("launch_info.json", File(lastLaunch, LAUNCH_INFO))
             addFileTail("guest_output_tail.txt", File(lastLaunch, GUEST_TAIL), TAIL_BYTES_BIG_LOG)
+            addFileTail(SessionLogs.GAMESCOPE_LOG, File(lastLaunch, SessionLogs.GAMESCOPE_LOG), TAIL_BYTES_BIG_LOG)
+            addFileTail(SessionLogs.PROCESSES_LOG, File(lastLaunch, SessionLogs.PROCESSES_LOG))
+            addFileTail(SessionLogs.LOGCAT_SESSION, File(lastLaunch, SessionLogs.LOGCAT_SESSION), SessionLogs.LOGCAT_CAP_BYTES + 64 * 1024)
             addText(
                 "container_config.json",
                 File(lastLaunch, CONTAINER_CONFIG).takeIf { it.isFile }?.readText()
@@ -220,7 +227,8 @@ object LaunchLogBundle {
                 appendLine()
                 appendLine("Tokens, passwords, account names, SteamIDs, e-mail and public IP addresses are masked.")
                 appendLine("Crash dumps (Steam/dumps) are listed in steam/dumps_list.txt but not included: they hold raw memory.")
-                appendLine("Log files are cut to their last 1-2 MB.")
+                appendLine("Log files are cut to their last 1-2 MB. logcat_session.txt is the app's logcat from game start, up to 2 MB;")
+                appendLine("logcat.txt is the last 4000 lines at export time.")
                 appendLine()
                 appendLine("Included:")
                 included.forEach { appendLine("  $it") }

@@ -163,6 +163,7 @@ import app.gamenative.utils.GameSessionId
 import app.gamenative.utils.GuestOutputTail
 import app.gamenative.utils.LaunchDiagnostics
 import app.gamenative.utils.LaunchLogBundle
+import app.gamenative.utils.SessionLogs
 import app.gamenative.utils.DebugRunParams
 import app.gamenative.utils.DebugRunParamsHolder
 import app.gamenative.utils.ExecutableSelectionUtils
@@ -4627,8 +4628,18 @@ private fun setupXEnvironment(
 
     GuestOutputTail.reset()
     LaunchDiagnostics.beginLaunch()
+    // Live session logs (gamescope.log, processes.log, session logcat); a Wine trace going to wine_debug.log is not also copied to logcat.
+    SessionLogs.begin(
+        LaunchLogBundle.lastLaunchDir(container.rootDir),
+        if (isX11Display) "x11" else "gamescope",
+        captureLogcat = !debugRun,
+        // a Get AI help run keeps the copy: its report's logcat.gz has always had the guest lines interleaved
+        echoGuestOutput = !captureLogs || debugRun,
+    )
     ProcessHelper.addDebugCallback { line ->
         GuestOutputTail.append(line)
+        LaunchDiagnostics.onGuestOutputLine(line)
+        SessionLogs.onGuestOutputLine(line)
         if (captureLogs) {
             logFile?.appendText(line + "\n")
         }
@@ -4905,9 +4916,13 @@ private fun setupXEnvironment(
             Timber.w("Ignoring termination of a previous game session (status %d)", status)
             return@Callback
         }
+        // Every display server and Steam type: a gamescope teardown ends with status 0, a kill by the app with 137.
+        val ending = "${LaunchDiagnostics.signalName(status) ?: "exit code"}, ended by ${LaunchDiagnostics.exitInitiator()}"
         if (status != 0) {
-            Timber.e("Guest program terminated with status: $status")
+            Timber.e("Guest program terminated with status: $status ($ending)")
             onGameLaunchError?.invoke("Game terminated with error status: $status")
+        } else {
+            Timber.i("Guest program terminated with status: $status ($ending)")
         }
         PluviaApp.events.emit(AndroidEvent.GuestProgramTerminated)
     }
@@ -4931,6 +4946,7 @@ private fun setupXEnvironment(
                 return@setTerminationCallback
             }
             val current = remaining.first()
+            Timber.i("Guest program terminated with status: $status (pre-install step ${current.marker})")
             PreInstallSteps.markStepDone(container, current.marker)
             guestProgramLauncherComponent.setPreUnpack(null)
             try {
@@ -5694,6 +5710,8 @@ private fun exit(
         Timber.i("Exit already in progress, ignoring duplicate request")
         return
     }
+    // Before the guest is stopped, so the launch record can tell an app-ended session from one the guest ended.
+    LaunchDiagnostics.recordExitRequested(reason)
     launchCancelled.set(true)
 
     // Before container_config is read so the id rides into game_sessions and the rating payload.

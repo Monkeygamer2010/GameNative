@@ -130,7 +130,9 @@ Details and failure hypotheses: `docs/ARCHITECTURE.md` section 5.
   `Android/data/<pkg>/files/wine_logs/wine_debug.log`, **Enable Box86/64 Logs**, crash logs in `crash_logs/`.
 - Game menu **Get AI help** = debug run: `WINEDEBUG=warn+seh,+loaddll,+process,+timestamp,+pid,+tid`, full logcat
   capture, report in `files/debug_reports/<appId>_<ts>/` (log.gz, logcat.gz, header.json with container config), shareable.
-- Logcat tags: `System.out` (guest stdout/stderr), `BionicProgramLauncherComponent`, `XServerScreen`, `preLaunchApp`, `GameFixes`.
+- Logcat tags: `System.out` (guest stdout/stderr, not copied while a Wine log file is written), `BionicProgramLauncherComponent`,
+  `XServerScreen`, `preLaunchApp`, `GameFixes`. Live session logs (`utils/SessionLogs.kt`): `last_launch/gamescope.log`,
+  `processes.log` (with the reaper-rule view), `logcat_session.txt`.
 - Never exported: Steam crash dumps (raw memory). adb: `adb exec-out run-as app.gamenative.fork ...` (fork build is debuggable).
 - Launch-record extras (`launch_diagnostics`, `local_crash_fingerprint`) are added only to the local run file, never to
   the `game_exited` analytics event. `crash_fingerprint` in the run file must stay as analytics has it: Optimize reads it
