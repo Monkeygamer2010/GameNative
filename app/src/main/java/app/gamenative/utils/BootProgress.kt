@@ -69,6 +69,8 @@ object BootProgress {
 
     @Volatile private var resources: Resources? = null
     private var phase: Phase = Phase.PREPARING
+
+    @StringRes private var phaseLabel: Int = Phase.PREPARING.label
     private var base = 0f
     private var local = 0f
     private var measured = false
@@ -110,6 +112,7 @@ object BootProgress {
         segmentKey = null
         lastProgress = 0f
         phase = Phase.PREPARING
+        phaseLabel = Phase.PREPARING.label
         phaseStartedAt = System.currentTimeMillis()
         ticker = scope.launch {
             while (isActive) {
@@ -134,9 +137,10 @@ object BootProgress {
 
     /**
      * Enters [next]. Phases may be skipped entirely, so the base only ever moves forward.
-     * [legacy] overrides the phase's own legacy text for call sites that said something else.
+     * [legacy] overrides the phase's own legacy text for call sites that said something else,
+     * and [label] its detailed-progress label.
      */
-    fun phase(next: Phase, detail: String? = null, legacy: String? = next.legacy) {
+    fun phase(next: Phase, detail: String? = null, legacy: String? = next.legacy, @StringRes label: Int = next.label) {
         if (!verbose) {
             legacy?.let { emitLegacy(it) }
             return
@@ -144,6 +148,7 @@ object BootProgress {
         synchronized(this) {
             if (!active || !verbose) return
             phase = next
+            phaseLabel = label
             base = maxOf(base, Phase.entries.takeWhile { it != next }.sumOf { it.weight.toDouble() }.toFloat())
             local = 0f
             measured = false
@@ -267,7 +272,7 @@ object BootProgress {
     private fun emit() {
         if (!active) return
         val progress = maxOf(lastProgress, (base + phase.weight * local).coerceIn(0f, 0.99f))
-        val label = resources?.getString(phase.label) ?: return
+        val label = resources?.getString(phaseLabel) ?: return
         val text = buildString {
             append(label)
             val parts = mutableListOf<String>()
