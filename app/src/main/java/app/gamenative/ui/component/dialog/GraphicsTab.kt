@@ -2,6 +2,7 @@ package app.gamenative.ui.component.dialog
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.gamenative.PluviaApp
 import app.gamenative.R
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.utils.ContainerUtils
 import app.gamenative.ui.component.ThemedSlider
 import app.gamenative.ui.component.settings.SettingsListDropdown
 import app.gamenative.ui.component.settings.SettingsListDropdownSearchable
@@ -32,6 +34,7 @@ import com.alorma.compose.settings.ui.base.internal.LocalSettingsGroupEnabled
 import com.winlator.container.Container.CONTAINER_VARIANT_HTML5
 import com.winlator.contents.ContentProfile
 import com.winlator.container.Container
+import com.winlator.container.ContainerData
 import com.winlator.core.KeyValueSet
 import com.winlator.core.StringUtils
 import com.winlator.core.envvars.EnvVars
@@ -46,7 +49,9 @@ fun GraphicsTabContent(
     isHtml5: Boolean = false,
 ) {
     val config = state.config.value
-    val isX11Display = Container.isX11Display(config.containerVariant, config.displayServer)
+    val valveSteamOnX11 = valveSteamOnX11(config)
+    // the workaround's sessions run on X11, so they get the X11 options
+    val isX11Display = Container.isX11Display(config.containerVariant, config.displayServer) || valveSteamOnX11
     SettingsGroup() {
         CompositionLocalProvider(
             LocalSettingsGroupEnabled provides !isHtml5,
@@ -131,6 +136,16 @@ fun GraphicsTabContent(
             SettingsListDropdown(
                 colors = settingsTileColors(),
                 title = { Text(text = stringResource(R.string.display_server)) },
+                subtitle = if (valveSteamOnX11) {
+                    {
+                        Text(
+                            text = stringResource(R.string.display_server_valve_steam_x11),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                } else {
+                    null
+                },
                 value = displayServerIds.indexOf(config.displayServer).coerceAtLeast(0),
                 items = displayServerLabels,
                 onItemSelected = { idx ->
@@ -549,7 +564,7 @@ fun GraphicsTabContent(
 @Composable
 private fun DxWrapperSection(state: ContainerConfigState) {
     val config = state.config.value
-    val isX11Display = Container.isX11Display(config.containerVariant, config.displayServer)
+    val isX11Display = Container.isX11Display(config.containerVariant, config.displayServer) || valveSteamOnX11(config)
     if (isX11Display) {
         SettingsListDropdown(
             colors = settingsTileColorsAlt(),
@@ -748,3 +763,13 @@ private fun LsfgSection(state: ContainerConfigState) {
         }
     }
 }
+
+/**
+ * [GamescopeSettings.VALVE_STEAM_CLIENT_USES_X11] for the settings being edited. The dialog does not know the store, so
+ * a non-Steam container with Launch Steam Client on shows the note too; a custom absolute exe is started directly.
+ */
+private fun valveSteamOnX11(config: ContainerData): Boolean =
+    !ContainerUtils.isAbsoluteWindowsPath(config.executablePath) &&
+        GamescopeSettings.valveSteamClientUsesX11(
+            config.containerVariant, config.displayServer, config.launchRealSteam, config.launchBionicSteam, config.steamType,
+        )

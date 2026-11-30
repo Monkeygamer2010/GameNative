@@ -1017,6 +1017,7 @@
     <string name="display_server">Display Server</string>
     <string name="display_server_x11">X11</string>
     <string name="display_server_gamescope">Gamescope</string>
+    <string name="display_server_valve_steam_x11">Normal, Light and Ultra Light Steam start on X11 for now: under Gamescope the session ends before Steam starts the game. Headless Steam keeps Gamescope.</string>
     <string name="gamescope_hdr">HDR Output (Beta)</string>
     <string name="gamescope_hdr_description">Enable HDR output in Gamescope sessions</string>
     <string name="gamescope_tab_title">Gamescope</string>

@@ -421,7 +421,7 @@ object OptimizeController {
             put(
                 "container",
                 JSONObject().apply {
-                    put("display_server", data.displayServer)
+                    put("display_server", app.gamenative.display.GamescopeSettings.sessionDisplayServer(container) ?: data.displayServer)
                     put("dxwrapper", data.dxwrapper)
                     put("executable_path", data.executablePath)
                     put("screen_size", container.screenSize)
